@@ -1,0 +1,89 @@
+[project]
+name = "au-saathi"
+version = "0.1.0"
+description = "AUreka UC3: multilingual inbound voice agent over a simulated bank"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "aus-shared",
+    "aus-bank",
+    "aus-agent",
+    "aus-evals",
+    "aus-mockdata",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+    "packages/shared",
+    "services/bank",
+    "services/agent",
+    "evals",
+    "tools/mockdata",
+]
+
+[tool.uv.sources]
+aus-shared = { workspace = true }
+aus-bank = { workspace = true }
+aus-agent = { workspace = true }
+aus-evals = { workspace = true }
+aus-mockdata = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.8",
+    "poethepoet>=0.31",
+]
+
+# ---------------------------------------------------------------------------
+# Tasks: run with `uv run poe <task>`
+# ---------------------------------------------------------------------------
+[tool.poe.tasks]
+lint = { cmd = "ruff check .", help = "Lint all Python code" }
+fmt = { cmd = "ruff format .", help = "Format all Python code" }
+test = { cmd = "pytest -m \"not db\"", help = "Unit tests (no database needed)" }
+test-db = { cmd = "pytest -m db", help = "Tests against the Supabase database (needs .env)" }
+db-migrate = { cmd = "python -m aus_bank.db.migrate", help = "Upgrade Supabase to the latest Alembic revision" }
+db-history = { cmd = "alembic -c services/bank/alembic.ini history --verbose", help = "List migration revisions" }
+db-current = { cmd = "alembic -c services/bank/alembic.ini current", help = "Show the database's current revision" }
+db-new = { cmd = "alembic -c services/bank/alembic.ini revision -m", help = "New migration: poe db-new \"message\"" }
+bank = { cmd = "uvicorn aus_bank.main:app --port 8001 --reload", help = "Run the bank service" }
+agent = { cmd = "uvicorn aus_agent.server:app --port 8000 --reload", help = "Run the agent service" }
+check = { sequence = ["lint", "test"], help = "Lint and unit tests" }
+check-all = { sequence = ["lint", "test", "db-migrate", "test-db"], help = "Everything, including database tests" }
+
+# ---------------------------------------------------------------------------
+# Tooling
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs", "data", "kb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Devanagari and Indian punctuation are intentional
+
+[tool.ruff.lint.isort]
+known-first-party = ["aus_shared", "aus_bank", "aus_agent", "aus_evals", "aus_mockdata"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = [
+    "packages/shared/tests",
+    "services/bank/tests",
+    "services/agent/tests",
+    "evals/tests",
+    "tools/mockdata/tests",
+]
+markers = [
+    "db: needs the Supabase database URLs in .env",
+]

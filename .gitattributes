@@ -1,0 +1,5 @@
+# Keep Unix line endings in the repo; the services deploy to Linux.
+* text=auto eol=lf
+*.pdf binary
+*.xlsx binary
+*.wav binary

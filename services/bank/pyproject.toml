@@ -1,0 +1,28 @@
+[project]
+name = "aus-bank"
+version = "0.1.0"
+description = "Mock AU Core Banking (SIMULATED), the control layer, knowledge service and console API"
+requires-python = ">=3.12"
+dependencies = [
+    "aus-shared",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "asyncpg>=0.30",
+    "pydantic-settings>=2.6",
+    "pyyaml>=6.0",
+    "httpx>=0.28",
+    "cryptography>=44",
+    "alembic>=1.14",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2",
+]
+
+[tool.uv.sources]
+aus-shared = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aus_bank"]

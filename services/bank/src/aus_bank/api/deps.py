@@ -1,0 +1,61 @@
+"""Shared route dependencies."""
+
+import hmac
+from typing import Annotated
+
+from fastapi import Depends, Header, HTTPException, Request, status
+
+from aus_bank.audit.writer import AuditWriter
+from aus_bank.config import BankSettings, get_settings
+from aus_bank.control.gateway import SessionStore
+from aus_bank.control.policy import Policy, get_policy
+
+
+def require_agent_token(
+    authorization: Annotated[str | None, Header()] = None,
+    settings: BankSettings = Depends(get_settings),
+) -> None:
+    """The agent service authenticates with a shared secret. No token configured = no access."""
+    expected = settings.agent_service_token.get_secret_value()
+    supplied = (authorization or "").removeprefix("Bearer ").strip()
+    if not expected or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid service token")
+
+
+_LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def require_console_access(
+    request: Request,
+    x_console_password: Annotated[str | None, Header()] = None,
+    settings: BankSettings = Depends(get_settings),
+) -> None:
+    """Console and demo routes. With no password configured they answer only on localhost,
+    so an ngrok tunnel never exposes fault injection or customer bindings."""
+    expected = settings.console_password.get_secret_value()
+    if expected:
+        if not hmac.compare_digest(x_console_password or "", expected):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "console password required")
+        return
+    client = request.client.host if request.client else ""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded or client not in _LOCAL_HOSTS:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "set CONSOLE_PASSWORD for remote access")
+
+
+def get_sessions(request: Request) -> SessionStore:
+    return request.app.state.sessions
+
+
+def get_audit(request: Request) -> AuditWriter:
+    return request.app.state.audit
+
+
+def get_db(request: Request):
+    return request.app.state.db
+
+
+PolicyDep = Annotated[Policy, Depends(get_policy)]
+SettingsDep = Annotated[BankSettings, Depends(get_settings)]
+SessionsDep = Annotated[SessionStore, Depends(get_sessions)]
+AuditDep = Annotated[AuditWriter, Depends(get_audit)]

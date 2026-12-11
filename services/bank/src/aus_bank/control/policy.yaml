@@ -1,0 +1,51 @@
+# Bank policy for AU Saathi. One file, readable by a bank reviewer.
+# Levels: 0 anonymous, 1 recognised (registered mobile), 2 verified (one factor),
+#         3 step-up (keypad one-time code). See docs/design/control-layer.md.
+#
+# The LLM never sees this file. The control layer checks every tool call against it.
+
+version: 1
+
+tools:
+  # --- Public: anyone may ask -------------------------------------------------
+  get_rate:                 { min_level: 0 }
+  search_knowledge:         { min_level: 0 }
+  start_verification:       { min_level: 0, attempt_limited: true }
+  submit_verification:      { min_level: 0, attempt_limited: true }
+  transfer_to_human:        { min_level: 0 }
+  end_call:                 { min_level: 0 }
+
+  # --- Personal data: own data only, identifiers masked ------------------------
+  get_account_balance:      { min_level: 2 }
+  get_fixed_deposit:        { min_level: 2 }
+  get_loan_details:         { min_level: 2 }
+  get_credit_card:          { min_level: 2 }
+  get_debit_card_status:    { min_level: 2 }
+  get_recent_transactions:  { min_level: 2 }
+  get_relationship_summary: { min_level: 2 }
+
+  # --- Actions: always two steps (prepare, then confirm) ------------------------
+  prepare_card_action:
+    min_level: 2
+    confirmation: true
+    by_action:
+      block_temporary: { min_level: 2 }                         # protective, reversible
+      block_permanent: { min_level: 2, warn_irreversible: true } # protective; offer temporary first
+      channel_off:     { min_level: 2 }                         # protective
+      unblock:         { min_level: 3 }                         # increases risk
+      channel_on:      { min_level: 3 }                         # increases risk
+  confirm_card_action:
+    min_level: 2
+    level_from_pending: true   # must still meet the level the prepared action needed
+  request_step_up:          { min_level: 2 }
+
+limits:
+  pending_action_ttl_seconds: 90
+  verification_attempts: 3
+  verification_lockout_minutes: 30
+  otp_ttl_seconds: 300
+  otp_attempts: 3
+  max_transactions: 5
+  session_ttl_minutes: 30
+  tool_timeout_seconds: 2.0
+  demo_binding_minutes: 30

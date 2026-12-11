@@ -1,0 +1,24 @@
+[project]
+name = "aus-agent"
+version = "0.1.0"
+description = "AU Saathi voice agent: Plivo phone line, Pipecat pipeline, speech and LLM services"
+requires-python = ">=3.12"
+dependencies = [
+    "aus-shared",
+    "pipecat-ai[sarvam,anthropic,openai,runner,webrtc]>=1.18",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "httpx>=0.28",
+    "pydantic-settings>=2.6",
+    "python-multipart>=0.0.18",
+]
+
+[tool.uv.sources]
+aus-shared = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aus_agent"]

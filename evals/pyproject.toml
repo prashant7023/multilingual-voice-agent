@@ -1,0 +1,21 @@
+[project]
+name = "aus-evals"
+version = "0.1.0"
+description = "AU Saathi benchmark: cases, runners, Plivo simulator, scoring, reports"
+requires-python = ">=3.12"
+dependencies = [
+    "aus-shared",
+    "pyyaml>=6.0",
+    "httpx>=0.28",
+    "websockets>=13",
+]
+
+[tool.uv.sources]
+aus-shared = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aus_evals"]
