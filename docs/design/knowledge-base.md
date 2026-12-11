@@ -2,98 +2,78 @@
 
 How the agent answers product, policy, eligibility, rate and card-benefit questions without inventing anything. This is Task 3 of the brief. Research behind it: [llm-and-knowledge-base.md](../research/llm-and-knowledge-base.md).
 
-**We do not have the documents yet.** Their size and format decide one open choice below. Put them in `kb/source/` exactly as received.
+**We author the knowledge base ourselves;** the organisers do not supply it. Every document is marked "SIMULATED — illustrative content, not AU Small Finance Bank's published terms or rates" (decision 40).
 
 ## Sources
 
-| Document | Covers |
+All in `kb/source/`:
+
+| File | Covers |
 | --- | --- |
-| CASA + TD KB | Savings accounts and term deposits |
-| Assets KB | Loans |
-| MF, HI, LI and 3-in-1 KB | Mutual funds, health insurance, life insurance, the 3-in-1 account |
-| Rates at a Glance (PDF, effective 23 April 2026) | Interest rates and charges |
+| `casa_td.md` | Six savings accounts, debit and credit cards, lounge access, card controls and blocking, fixed and recurring deposits, TDS, deposit insurance, complaints |
+| `assets.md` | Home, property, car, two-wheeler, personal, gold and business loans; EMIs, prepayment, missed EMIs, closure |
+| `mf_insurance_3in1.md` | Mutual funds, health and life insurance, the 3-in-1 account, and what the phone agent can and cannot do |
+| `rates_at_a_glance.csv` | Every rate and charge: 69 rows, effective 23 April 2026 |
+| `products.csv` | 28 products with feature tags, for recommendations |
+| `glossary.csv` | Hindi and Hinglish banking words mapped to the documents' vocabulary |
 
-Nothing else is approved content. The agent does not use general knowledge about AU products, even where it is probably right.
+These are the agent's only approved content. It does not answer from general knowledge about AU, even where that is probably right.
 
-## Two kinds of question, two paths
+## One source for every figure
+
+The rates CSV is the single source for rates and charges (decision 47). The narrative documents point to Rates at a Glance instead of repeating figures, and the data generator reads the same CSV for each customer's fixed deposit rate, so the agent's quoted rate and a customer's own deposit can never disagree.
+
+CSV columns: `id`, `category` (savings, FD, RD and loan interest, card fees, service charges), `product`, `variant`, `tenure_min_days`, `tenure_max_days`, `amount_min`, `amount_max`, `value_min`, `value_max`, `unit`, `effective_date`, `note`.
+
+The build rejects duplicate IDs, reversed ranges and overlapping tenures, so any tenure matches at most one row.
+
+## Two kinds of question
 
 | Question type | Example | Path |
 | --- | --- | --- |
-| **A specific figure** | "1 saal ki FD par kitna byaj?" "Senior citizen rate?" | `get_rate` against a structured table |
-| **Everything else** | "Zero balance account kaunsa hai?" "Lounge access kis card par?" "3-in-1 account kya hota hai?" | Approved passages |
+| **A specific figure** | "1 saal ki FD par kitna byaj?" "Senior citizen rate?" | `get_rate`, a lookup in the rates table |
+| **Everything else** | "Zero balance account kaunsa hai?" "Lounge access kis card par?" "3-in-1 account kya hota hai?" | Approved passages in the cached system prompt |
 
-### Rates table
+`get_rate` returns the matching rows with their IDs. If the question does not pin down one row (no tenure, say), it returns `needs_clarification` with the choices, so the agent asks instead of picking. The pre-speech check compares spoken figures with this turn's rows.
 
-The rates PDF is converted once, by hand-checked script, into a table:
+## Passages in the prompt
 
-| Column | Example |
+The whole knowledge base is about **6,300 tokens** (measured 11 December), far under the 40K threshold. So it goes in the cached system prompt: one LLM pass, no retrieval misses, no vector database (decision 46).
+
+`uv run poe kb-build` writes `kb/built/`:
+
+| File | Contents |
 | --- | --- |
-| `product` | Fixed deposit |
-| `variant` | Regular, senior citizen |
-| `tenure_min_days`, `tenure_max_days` | 365, 455 |
-| `amount_band` | Below ₹3 crore |
-| `rate_pct` | 7.25 |
-| `effective_date` | 23 April 2026 |
-| `source_ref` | Page and row in the PDF |
+| `passages.jsonl` | 57 passages, one per `##` section, each with an ID such as `casa_td#airport-lounge-access`, its section, text and a one-line summary |
+| `rates_at_a_glance.md` | The CSV rendered as a readable document, also split into passages |
+| `rates.csv`, `products.csv`, `glossary.csv` | Validated copies |
 
-`get_rate(product, variant?, tenure?, amount?)` returns matching rows. If the question does not pin down a single row (no tenure given, for example), it returns `needs_clarification` with the choices, so the agent asks instead of picking one.
-
-Why a table and not text search: a rate has one right answer, and a lookup makes it checkable. The pre-speech check can compare the spoken figure with this turn's tool result, which is a much tighter test than "the number appears somewhere in the documents". Every row is verified against the PDF by a person before the benchmark runs.
-
-### Approved passages
-
-The three narrative documents are split into passages along their own headings: one product, one topic, a few sentences. Each passage keeps its document, section and a stable ID, and a short English summary line.
-
-**Open choice, decided by measurement on the day the documents arrive:**
-
-| Option | How it works | Choose it when |
-| --- | --- | --- |
-| **A. In the prompt** | All passages sit in the cached system prompt | The three documents total under about 40K tokens and LLM first-token time from Mumbai stays in budget |
-| **B. Retrieval tool** | `search_knowledge(query)` returns the top passages from an in-process index | The documents are larger, or option A slows the first token |
-
-- **Option A** needs one LLM pass and cannot miss a passage. Cached input is cheap (about a tenth of the normal price), and Anthropic's own guidance is to skip retrieval for small knowledge bases.
-- **Option B** costs a second LLM pass. The index runs inside the bank service (BM25 keyword search, with BGE-M3 embeddings added only if keyword search misses), because a remote vector database adds delay that four documents do not justify.
-- **For option B the LLM writes the search query in English.** No public benchmark shows how well embeddings match romanised Hinglish to English documents, and this sidesteps the problem.
-
-Either way, the test is the same knowledge-base eval set, so the choice is made on accuracy and latency numbers, not preference.
+If the knowledge base later grows past about 40K tokens, the fallback is an in-process keyword search tool, with Supabase `pgvector` only if keyword search misses.
 
 ## Grounding rules
 
 | Rule | Enforced by |
 | --- | --- |
 | Figures only from `get_rate` or approved passages | Pre-speech number check |
-| If the content does not cover it, say so and offer a human | Prompt rule, tested in the eval set with unanswerable questions |
+| If the content does not cover it, say so and offer a human | Prompt rule, tested with unanswerable questions |
 | Profile-dependent terms carry the caveat | Fixed caveat line; checked by the eval judge |
-| Rates quote their effective date when asked | `effective_date` in the tool result |
-| No investment advice | Mutual fund and insurance questions get facts only; suitability goes to the wealth desk |
+| Rates quote their effective date when asked | `effective_date` in every row |
+| No investment advice | Facts only; suitability goes to the wealth desk |
 
-The audit log records which rate rows or passage IDs backed each answer, so a reviewer can trace any spoken claim to its source.
+The audit log records which rate rows or passage IDs backed each answer.
 
 ## Recommendations
 
-"I want a zero-balance account" and "a card with lounge access" are the brief's own examples. They are answered from a small product-feature table extracted from the documents:
-
-| Column | Example |
-| --- | --- |
-| `product` | AU Digital Savings Account |
-| `features` | zero_balance, video_kyc |
-| `eligibility_note` | Text from the source |
-| `source_ref` | Passage ID |
-
-The agent asks at most one qualifying question, recommends one or two products with the reason, and adds the profile caveat. Product names come from the documents, not from memory; if the organisers' documents and AU's public website disagree, the documents win.
+"A zero-balance account" and "a card with lounge access" are the brief's own examples. `products.csv` tags each product with features (`zero_balance`, `lounge_domestic`, `lounge_international`, `tax_saving`, `senior_citizen`…) and cites its passage. The agent asks at most one qualifying question, recommends one or two products with the reason, and adds the profile caveat.
 
 ## Hindi and Hinglish
 
 - Questions arrive in any of the three languages; the content is in English.
 - The LLM answers in the caller's language and keeps product names and banking terms in English.
-- A glossary maps common Hindi terms to the documents' vocabulary (khata → account, byaj → interest, jama → deposit, karz → loan). It feeds the speech model's keyterms and, for option B, the search query.
+- The glossary maps common Hindi terms (खाता, ब्याज, सावधि जमा, किस्त…) to the documents' words. It feeds the speech model's keyterms and the prompt.
 
-## Ingestion steps
+## Changing the content
 
-1. Copy the source files to `kb/source/` unchanged.
-2. Extract text and tables; keep headings.
-3. Build `rates.csv` and have one person check every row against the PDF.
-4. Split the narrative documents into passages with IDs.
-5. Build the product-feature table.
-6. Count tokens and choose option A or B.
-7. Write the knowledge-base eval set from the passages: answerable questions with gold answers, and unanswerable ones.
+1. Edit the files in `kb/source/`. Put every figure in the rates CSV, never in a narrative document.
+2. Run `uv run poe kb-build`; it fails on overlapping tenures, empty sections, or a product citing a missing passage.
+3. Re-run the knowledge-base eval set.

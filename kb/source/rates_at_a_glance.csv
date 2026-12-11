@@ -1,0 +1,70 @@
+id,category,product,variant,tenure_min_days,tenure_max_days,amount_min,amount_max,value_min,value_max,unit,effective_date,note
+S-01,savings_interest,Savings account,all,,,0,100000,3.00,3.00,% p.a.,2026-04-23,Slab-wise on the end-of-day balance; paid quarterly
+S-02,savings_interest,Savings account,all,,,100001,1000000,5.00,5.00,% p.a.,2026-04-23,Applies to the portion of the balance in this slab
+S-03,savings_interest,Savings account,all,,,1000001,2500000,6.00,6.00,% p.a.,2026-04-23,Applies to the portion of the balance in this slab
+S-04,savings_interest,Savings account,all,,,2500001,100000000,7.00,7.00,% p.a.,2026-04-23,Applies to the portion of the balance in this slab
+S-05,savings_interest,Savings account,all,,,100000001,,7.25,7.25,% p.a.,2026-04-23,Applies to the portion of the balance in this slab
+F-01,fd_interest,Fixed deposit,regular,7,45,1000,29999999,3.75,3.75,% p.a.,2026-04-23,Deposits below 3 crore
+F-02,fd_interest,Fixed deposit,regular,46,90,1000,29999999,4.50,4.50,% p.a.,2026-04-23,Deposits below 3 crore
+F-03,fd_interest,Fixed deposit,regular,91,180,1000,29999999,5.50,5.50,% p.a.,2026-04-23,Deposits below 3 crore
+F-04,fd_interest,Fixed deposit,regular,181,364,1000,29999999,6.50,6.50,% p.a.,2026-04-23,Deposits below 3 crore
+F-05,fd_interest,Fixed deposit,regular,365,443,1000,29999999,7.25,7.25,% p.a.,2026-04-23,Deposits below 3 crore
+F-06,fd_interest,Fixed deposit,regular,444,444,1000,29999999,7.75,7.75,% p.a.,2026-04-23,444-day special tenure; deposits below 3 crore
+F-07,fd_interest,Fixed deposit,regular,445,729,1000,29999999,7.40,7.40,% p.a.,2026-04-23,Deposits below 3 crore
+F-08,fd_interest,Fixed deposit,regular,730,1094,1000,29999999,7.25,7.25,% p.a.,2026-04-23,Deposits below 3 crore
+F-09,fd_interest,Fixed deposit,regular,1095,1824,1000,29999999,7.10,7.10,% p.a.,2026-04-23,Deposits below 3 crore
+F-10,fd_interest,Fixed deposit,regular,1825,3650,1000,29999999,7.00,7.00,% p.a.,2026-04-23,Deposits below 3 crore
+F-11,fd_interest,Fixed deposit,senior_citizen,7,45,1000,29999999,4.25,4.25,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-12,fd_interest,Fixed deposit,senior_citizen,46,90,1000,29999999,5.00,5.00,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-13,fd_interest,Fixed deposit,senior_citizen,91,180,1000,29999999,6.00,6.00,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-14,fd_interest,Fixed deposit,senior_citizen,181,364,1000,29999999,7.00,7.00,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-15,fd_interest,Fixed deposit,senior_citizen,365,443,1000,29999999,7.75,7.75,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-16,fd_interest,Fixed deposit,senior_citizen,444,444,1000,29999999,8.25,8.25,% p.a.,2026-04-23,444-day special tenure; age 60 and above
+F-17,fd_interest,Fixed deposit,senior_citizen,445,729,1000,29999999,7.90,7.90,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-18,fd_interest,Fixed deposit,senior_citizen,730,1094,1000,29999999,7.75,7.75,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-19,fd_interest,Fixed deposit,senior_citizen,1095,1824,1000,29999999,7.60,7.60,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-20,fd_interest,Fixed deposit,senior_citizen,1825,3650,1000,29999999,7.50,7.50,% p.a.,2026-04-23,Age 60 and above; deposits below 3 crore
+F-21,fd_interest,Tax saver fixed deposit,regular,1825,1825,1000,150000,7.00,7.00,% p.a.,2026-04-23,Five-year lock-in; up to 1.5 lakh per year qualifies under section 80C
+F-22,fd_interest,Tax saver fixed deposit,senior_citizen,1825,1825,1000,150000,7.50,7.50,% p.a.,2026-04-23,Five-year lock-in; age 60 and above
+R-01,rd_interest,Recurring deposit,regular,182,364,500,,6.75,6.75,% p.a.,2026-04-23,Minimum monthly instalment 500
+R-02,rd_interest,Recurring deposit,regular,365,729,500,,7.25,7.25,% p.a.,2026-04-23,Minimum monthly instalment 500
+R-03,rd_interest,Recurring deposit,regular,730,1825,500,,7.00,7.00,% p.a.,2026-04-23,Minimum monthly instalment 500
+R-04,rd_interest,Recurring deposit,senior_citizen,182,364,500,,7.25,7.25,% p.a.,2026-04-23,Age 60 and above
+R-05,rd_interest,Recurring deposit,senior_citizen,365,729,500,,7.75,7.75,% p.a.,2026-04-23,Age 60 and above
+R-06,rd_interest,Recurring deposit,senior_citizen,730,1825,500,,7.50,7.50,% p.a.,2026-04-23,Age 60 and above
+L-01,loan_interest,Home loan,floating,,,,,8.75,10.50,% p.a.,2026-04-23,Final rate depends on credit profile and loan-to-value
+L-02,loan_interest,Loan against property,floating,,,,,9.50,12.00,% p.a.,2026-04-23,Final rate depends on credit profile and property
+L-03,loan_interest,Car loan,fixed,,,,,9.25,11.50,% p.a.,2026-04-23,New cars; final rate depends on credit profile
+L-04,loan_interest,Two-wheeler loan,fixed,,,,,10.50,14.00,% p.a.,2026-04-23,Final rate depends on credit profile
+L-05,loan_interest,Personal loan,fixed,,,,,11.50,18.00,% p.a.,2026-04-23,Final rate depends on income and credit profile
+L-06,loan_interest,Gold loan,fixed,,,,,9.50,14.50,% p.a.,2026-04-23,Depends on loan-to-value and scheme
+L-07,loan_interest,Business loan,floating,,,,,12.00,18.00,% p.a.,2026-04-23,Final rate depends on business vintage and credit profile
+C-01,card_fee,Debit card annual fee,RuPay Classic,,,,,99,99,INR per year,2026-04-23,Waived for AU Basic Savings (BSBDA) accounts
+C-02,card_fee,Debit card annual fee,RuPay Platinum,,,,,199,199,INR per year,2026-04-23,
+C-03,card_fee,Debit card annual fee,Visa Gold,,,,,249,249,INR per year,2026-04-23,
+C-04,card_fee,Debit card annual fee,Platinum Debit Card,,,,,399,399,INR per year,2026-04-23,
+C-05,card_fee,Debit card annual fee,Royale Debit Card,,,,,0,0,INR per year,2026-04-23,Free for AU Royale account holders
+C-06,card_fee,Debit card replacement,all,,,,,200,200,INR per card,2026-04-23,Waived when the card is replaced after a reported fraud
+C-07,card_fee,Credit card annual fee,LIT,,,,,0,0,INR per year,2026-04-23,Pay only for the features you switch on
+C-08,card_fee,Credit card annual fee,Altura,,,,,199,199,INR per year,2026-04-23,Waived on annual spends of 40000 or more
+C-09,card_fee,Credit card annual fee,Altura Plus,,,,,499,499,INR per year,2026-04-23,Waived on annual spends of 80000 or more
+C-10,card_fee,Credit card annual fee,Vetta,,,,,2999,2999,INR per year,2026-04-23,Waived on annual spends of 2 lakh or more
+C-11,card_fee,Credit card annual fee,Zenith,,,,,4999,4999,INR per year,2026-04-23,Waived on annual spends of 5 lakh or more
+C-12,card_fee,Credit card annual fee,Zenith+,,,,,7999,7999,INR per year,2026-04-23,Waived on annual spends of 8 lakh or more
+C-13,card_fee,Credit card annual fee,ixigo AU,,,,,999,999,INR per year,2026-04-23,Waived on annual spends of 1 lakh or more
+C-14,card_fee,Credit card finance charge,all,,,,,3.50,3.50,% per month,2026-04-23,On unpaid balances after the due date
+C-15,card_fee,Credit card late payment fee,all,,,,,950,950,INR per statement,2026-04-23,When the outstanding is above 10000 and the minimum due is not paid
+M-01,service_charge,Non-maintenance of minimum balance,BSBDA,,,,,0,0,INR per month,2026-04-23,No minimum balance
+M-02,service_charge,Non-maintenance of minimum balance,Digital,,,,,0,0,INR per month,2026-04-23,No minimum balance
+M-03,service_charge,Non-maintenance of minimum balance,Vikaas,,,,,75,75,INR per month,2026-04-23,Average monthly balance 2000
+M-04,service_charge,Non-maintenance of minimum balance,Value,,,,,250,250,INR per month,2026-04-23,Average monthly balance 10000
+M-05,service_charge,Non-maintenance of minimum balance,Platinum,,,,,500,500,INR per month,2026-04-23,Average monthly balance 50000
+M-06,service_charge,Non-maintenance of minimum balance,Royale,,,,,750,750,INR per month,2026-04-23,Average monthly balance 1 lakh or relationship value 5 lakh
+M-07,service_charge,Cheque book,all,,,,,4,4,INR per leaf,2026-04-23,First 25 leaves each year are free
+M-08,service_charge,Duplicate statement,all,,,,,100,100,INR per request,2026-04-23,Statements in the app are free
+M-09,service_charge,SMS alerts,all,,,,,15,15,INR per quarter,2026-04-23,
+M-10,service_charge,NEFT and RTGS (online),all,,,,,0,0,INR per transfer,2026-04-23,
+M-11,service_charge,Cash deposit at branch,all,,,,,50,50,INR per deposit,2026-04-23,After 4 free deposits a month
+M-12,service_charge,Loan EMI bounce,all,,,,,500,500,INR per instance,2026-04-23,
+M-13,service_charge,Home loan prepayment (floating rate),individuals,,,,,0,0,INR,2026-04-23,No charge on floating-rate loans to individuals
+M-14,service_charge,Personal loan foreclosure,all,,,,,4,4,% of principal outstanding,2026-04-23,After 12 EMIs; not allowed before

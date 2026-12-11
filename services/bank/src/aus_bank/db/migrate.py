@@ -30,7 +30,15 @@ def alembic_config(admin_dsn: str | None = None) -> Config:
     return cfg
 
 
-def migrate(admin_dsn: str | None = None, revision: str = "head") -> None:
+def migrate(
+    admin_dsn: str | None = None, revision: str = "head", rotate_passwords: bool = False
+) -> None:
+    """Upgrade, then set role passwords only for roles that cannot log in yet (new roles),
+    or for all roles when rotate_passwords is True.
+
+    Re-setting an unchanged password still writes a new hash, and Supabase's pooler keeps
+    checking logins against the old one for a while, so routine runs must not touch them.
+    """
     settings = get_settings()
     dsn = admin_dsn or settings.database_admin_url.get_secret_value()
     app_pw = settings.database_app_password.get_secret_value()
@@ -45,8 +53,13 @@ def migrate(admin_dsn: str | None = None, revision: str = "head") -> None:
     # Login passwords come from settings, never from migration files.
     sslmode = "require" if connect_kwargs(dsn).get("ssl") else "prefer"
     with psycopg.connect(dsn, sslmode=sslmode, autocommit=True) as conn:
-        conn.execute(f"ALTER ROLE aus_app LOGIN PASSWORD '{_quote(app_pw)}'")
-        conn.execute(f"ALTER ROLE aus_console LOGIN PASSWORD '{_quote(console_pw)}'")
+        for role, password in (("aus_app", app_pw), ("aus_console", console_pw)):
+            can_login = conn.execute(
+                "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s", (role,)
+            ).fetchone()[0]
+            if rotate_passwords or not can_login:
+                conn.execute(f"ALTER ROLE {role} LOGIN PASSWORD '{_quote(password)}'")
+                log.info("set password for %s", role)
         # Supabase's public API roles must not read Alembic's bookkeeping table.
         conn.execute("ALTER TABLE public.alembic_version ENABLE ROW LEVEL SECURITY")
 
@@ -57,11 +70,14 @@ def _quote(value: str) -> str:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    import sys
+
+    rotate = "--rotate-passwords" in sys.argv
     try:
-        migrate()
+        migrate(rotate_passwords=rotate)
     except NotConfigured as exc:
         raise SystemExit(str(exc)) from None
-    print("Database is at the latest revision; role passwords set.")
+    print("Database is at the latest revision." + (" Role passwords rotated." if rotate else ""))
 
 
 if __name__ == "__main__":

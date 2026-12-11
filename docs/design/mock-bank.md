@@ -1,17 +1,20 @@
 # Mock AU Core Banking (SIMULATED)
 
-The data service behind the control layer. It holds the organisers' synthetic customers and nothing else, and it labels itself as simulated in every response, in the console and in the README.
+The data service behind the control layer. It holds synthetic customers only, and it labels itself as simulated in every response, in the console and in the README.
 
-**We generate the data ourselves.** The organisers do not supply it, so `tools/mockdata` produces an Excel workbook shaped exactly as the brief describes, with a fixed random seed so every run is identical. The loader reads that workbook, which keeps the path open for a real file later.
+**We generate the data ourselves.** The organisers do not supply it, so `tools/mockdata` produces an Excel workbook (`data/raw/mock_au_core_banking.xlsx`) shaped as the brief describes, with a fixed seed so every run is identical. The loader reads that workbook, which keeps the path open for a real file later. Snapshot date: 10 December 2026.
 
 ## Source data (generated)
 
 | Sheet | Rows | Contents |
 | --- | --- | --- |
-| `Customer_Master` | 100 | Name, mobile number, CIF ID, up to three savings accounts (number, type, balance), fixed deposit (balance, rate, maturity date), loan (balance, EMI, EMIs paid and left, due date), debit card (last 4, e-commerce / POS / ATM status), credit card (last 4, type, outstanding, limit, due date, bill date) |
-| `Last_5_Transactions` | 1,742 | Account number, date, description, credit or debit, amount |
-| Card mapping | — | BSBDA and Vikaas → RuPay Classic; Digital → RuPay Platinum; Value → Visa Gold; Platinum → Platinum Debit Card; Royale → Royale Debit Card |
-| Data dictionary | — | Meaning of every field |
+| `About` | — | Simulated-data notice, snapshot date, counts |
+| `Customer_Master` | 100 | Name, mobile number, CIF ID, date of birth, up to three savings accounts (number, type, balance), fixed deposit (number, principal, rate, start and maturity dates), loan (number, type, balance, EMI, EMIs paid and left, due date), debit card (last 4, e-commerce / POS / ATM status), credit card (last 4, type, card account number, outstanding, limit, due date, bill date) |
+| `Last_5_Transactions` | 1,742 | Account number, date, description, credit or debit, amount. Up to five per savings account, fixed deposit, loan and credit card (decision 45) |
+| `Card_Mapping` | 6 | BSBDA and Vikaas → RuPay Classic; Digital → RuPay Platinum; Value → Visa Gold; Platinum → Platinum Debit Card; Royale → Royale Debit Card |
+| `Data_Dictionary` | — | Meaning of every field; fields beyond the brief's list are marked "added" |
+
+As loaded on 11 December: 202 savings accounts, 68 fixed deposits, 57 loans, 100 debit cards, 62 credit cards. CIF0000001 to CIF0000003 hold every product and are the demo customers.
 
 ## Tables
 
@@ -25,7 +28,7 @@ Bank data, loaded once from the Excel file:
 | `loans` | `cif_id`, `outstanding`, `emi`, `emis_paid`, `emis_left`, `due_date` | — |
 | `debit_cards` | `card_id`, `cif_id`, `account_no`, `last4`, `card_type`, `ecom_on`, `pos_on`, `atm_on`, `status` | `card_type` from the mapping; `status` is ours (see below) |
 | `credit_cards` | `card_id`, `cif_id`, `last4`, `card_type`, `outstanding`, `credit_limit`, `due_date`, `bill_date`, `status` | — |
-| `transactions` | `account_no`, `txn_date`, `description`, `cr_dr`, `amount` | Up to five per account |
+| `transactions` | `account_no`, `txn_date`, `description`, `cr_dr`, `amount`, `cif_id`, `product` | Up to five per product; `cif_id` lets every query filter by the session's customer |
 
 Runtime tables, written by the control layer:
 
@@ -41,13 +44,14 @@ Runtime tables, written by the control layer:
 | `handoffs` | Transfer context packets for the agent desk |
 | `callbacks` | Callback requests when a desk is closed |
 
-## What we add to the organisers' data
+## What we add beyond the brief's fields
 
-The brief says to use only the provided data and to label anything simulated. These are the additions, each marked in the schema and listed in the README.
+These are labelled "added" in the data dictionary and listed in the README.
 
 | Addition | Why | How it is generated |
 | --- | --- | --- |
-| Date of birth | A second verification factor that does not depend on having the card | Deterministic from the CIF ID with a fixed seed, so runs are reproducible |
+| Date of birth | A second verification factor that does not depend on having the card | Age 21 to 76, fixed seed |
+| FD start date, account numbers for FDs, loans and card accounts, loan type | Lets the maturity amount use the real term, and lets transactions cover every product | Fixed seed; FD rate taken from the rates sheet for the tenure and age |
 | Card `status` (`active`, `temp_blocked`, `perm_blocked`) | The data has channel switches but no block state | All cards start `active` |
 | One-time code | Step-up for risk-increasing actions | Random six digits, shown in the console as a simulated SMS |
 | Fixed deposit maturity amount | The brief's own example asks "how much will I receive from it?" | Formula below |
@@ -57,13 +61,13 @@ The brief says to use only the provided data and to label anything simulated. Th
 
 | Value | Formula | Caveat spoken |
 | --- | --- | --- |
-| FD maturity amount | `balance × (1 + rate/4)^(4 × days_to_maturity/365)`, quarterly compounding from today | "Yeh ek anumaan hai." |
+| FD maturity amount | `principal × (1 + rate/400)^(4 × (maturity − start)/365)`, quarterly compounding over the deposit's term | "Yeh ek anumaan hai." |
 | Days to maturity | `maturity_date − today` | — |
 | Available credit limit | `credit_limit − outstanding` | — |
 | Loan months remaining | `emis_left` | — |
 | Total savings balance | Sum across the customer's accounts | Only when the caller asks for a total |
 
-The maturity formula is an assumption because the data has no start date or tenure. **Ask a mentor whether "FD balance" is principal or current value**, and adjust.
+"FD balance" in our data is the principal (decision 48).
 
 ## Service endpoints
 

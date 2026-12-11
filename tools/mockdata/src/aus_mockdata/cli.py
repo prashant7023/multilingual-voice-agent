@@ -1,13 +1,52 @@
-"""`uv run aus-mockdata generate` and `uv run aus-mockdata load`. Phase 2."""
+"""SIMULATED data tools.
+
+uv run aus-mockdata generate   write data/raw/mock_au_core_banking.xlsx
+uv run aus-mockdata load       load the workbook into Supabase (replaces bank data)
+uv run aus-mockdata kb         build kb/built/ from kb/source/
+uv run aus-mockdata all        all three
+"""
 
 import argparse
+import asyncio
+from dataclasses import asdict
+
+from aus_mockdata import spec
+
+
+def cmd_generate() -> None:
+    from aus_mockdata.bank import generate
+    from aus_mockdata.workbook import write_workbook
+
+    ds = generate()
+    path = write_workbook(ds)
+    print(f"Wrote {path.relative_to(spec.REPO_ROOT)}: "
+          f"{len(ds.customers)} customers, {len(ds.transactions)} transactions")  # fmt: skip
+
+
+def cmd_load() -> None:
+    from aus_mockdata.loader import load
+
+    report = asyncio.run(load())
+    print("Loaded into Supabase: " + ", ".join(f"{k} {v}" for k, v in asdict(report).items()))
+
+
+def cmd_kb() -> None:
+    from aus_mockdata.kb import build
+
+    report = build()
+    print(report.summary())
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="aus-mockdata", description="SIMULATED data tools")
-    parser.add_argument("command", choices=["generate", "load", "kb"])
+    parser.add_argument("command", choices=["generate", "load", "kb", "all"])
     args = parser.parse_args()
-    raise SystemExit(f"'{args.command}' is built in Phase 2")
+    if args.command in ("generate", "all"):
+        cmd_generate()
+    if args.command in ("kb", "all"):
+        cmd_kb()
+    if args.command in ("load", "all"):
+        cmd_load()
 
 
 if __name__ == "__main__":

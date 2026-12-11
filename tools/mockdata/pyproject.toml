@@ -1,16 +1,18 @@
 [project]
 name = "aus-mockdata"
 version = "0.1.0"
-description = "Generates the synthetic bank workbook and the mock knowledge base (all SIMULATED)"
+description = "Generates the synthetic bank workbook and builds the mock knowledge base (all SIMULATED)"
 requires-python = ">=3.12"
 dependencies = [
     "aus-shared",
+    "aus-bank",
     "faker>=33",
     "openpyxl>=3.1",
 ]
 
 [tool.uv.sources]
 aus-shared = { workspace = true }
+aus-bank = { workspace = true }
 
 [project.scripts]
 aus-mockdata = "aus_mockdata.cli:main"

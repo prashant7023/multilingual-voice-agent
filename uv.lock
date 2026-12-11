@@ -365,6 +365,7 @@ name = "aus-mockdata"
 version = "0.1.0"
 source = { editable = "tools/mockdata" }
 dependencies = [
+    { name = "aus-bank" },
     { name = "aus-shared" },
     { name = "faker" },
     { name = "openpyxl" },
@@ -372,6 +373,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aus-bank", editable = "services/bank" },
     { name = "aus-shared", editable = "packages/shared" },
     { name = "faker", specifier = ">=33" },
     { name = "openpyxl", specifier = ">=3.1" },

@@ -1,0 +1,29 @@
+product,category,features,eligibility_note,source
+AU Basic Savings Account (BSBDA),savings,zero_balance;basic;free_debit_card,One basic savings account per customer and no other savings account,casa_td#au-basic-savings-account-bsbda
+AU Vikaas Savings Account,savings,low_balance;rural,For rural and semi-urban customers,casa_td#au-vikaas-savings-account
+AU Digital Savings Account,savings,zero_balance;video_kyc;digital;lounge_domestic,Needs Aadhaar and PAN and a video KYC call,casa_td#au-digital-savings-account
+AU Value Savings Account,savings,everyday;higher_limits,Average monthly balance 10000,casa_td#au-value-savings-account
+AU Platinum Savings Account,savings,lounge_domestic;higher_limits;travel,Average monthly balance 50000,casa_td#au-platinum-savings-account
+AU Royale Savings Account,savings,premium;relationship_manager;lounge_domestic;higher_limits,Average monthly balance 1 lakh or relationship value 5 lakh,casa_td#au-royale-savings-account
+LIT credit card,credit_card,customisable;no_fixed_fee;cashback;lounge_optional,Approval depends on income and credit profile,casa_td#credit-cards
+Altura credit card,credit_card,cashback;low_fee,Approval depends on income and credit profile,casa_td#credit-cards
+Altura Plus credit card,credit_card,cashback;rewards,Approval depends on income and credit profile,casa_td#credit-cards
+Vetta credit card,credit_card,rewards;dining;travel;lounge_domestic,Approval depends on income and credit profile,casa_td#credit-cards
+Zenith credit card,credit_card,premium;rewards;lounge_international;golf,Approval depends on income and credit profile,casa_td#credit-cards
+Zenith+ credit card,credit_card,premium;rewards;lounge_international;travel,Approval depends on income and credit profile,casa_td#credit-cards
+ixigo AU credit card,credit_card,travel;lounge_domestic;lounge_railway;lounge_international,Approval depends on income and credit profile,casa_td#credit-cards
+Fixed deposit,deposit,fixed_rate;flexible_tenure;loan_against_deposit,Minimum deposit 1000,casa_td#fixed-deposits
+Senior citizen fixed deposit,deposit,fixed_rate;senior_citizen;higher_rate,Age 60 and above,casa_td#senior-citizen-deposits
+Tax saver fixed deposit,deposit,tax_saving;fixed_rate;lock_in,Five-year lock-in; up to 1.5 lakh a year under section 80C,casa_td#tax-saver-fixed-deposit
+Recurring deposit,deposit,monthly_saving;fixed_rate,Minimum instalment 500 a month,casa_td#recurring-deposits
+Home loan,loan,home;long_tenure;floating_rate;balance_transfer,Final terms depend on income and credit profile,assets#home-loan
+Loan against property,loan,any_purpose;property_backed,Final terms depend on the property and credit profile,assets#loan-against-property
+Car loan,loan,vehicle;car,Final terms depend on income and credit profile,assets#car-loan
+Two-wheeler loan,loan,vehicle;two_wheeler;quick_approval,Final terms depend on income and credit profile,assets#two-wheeler-loan
+Personal loan,loan,no_collateral;any_purpose;fixed_emi,Final terms depend on income and credit profile,assets#personal-loan
+Gold loan,loan,gold_backed;same_day;quick_approval,Up to 75% of the gold's value,assets#gold-loan
+Business loan,loan,business;working_capital,Business vintage of at least 2 years usually needed,assets#business-loan
+Mutual funds,investment,sip;lump_sum;market_linked;tax_saving_elss,Subject to market risks; facts only on the phone,mf_insurance_3in1#mutual-funds
+Health insurance,insurance,health;cashless;tax_saving_80d,From a partner insurer,mf_insurance_3in1#health-insurance
+Life insurance,insurance,life;term_plan;tax_saving_80c,From a partner insurer,mf_insurance_3in1#life-insurance
+3-in-1 account,investment,shares;demat;trading,Needs an AU savings account and PAN,mf_insurance_3in1#3-in-1-account
