@@ -26,6 +26,7 @@ class TurnState:
     transfer_requested: bool = False
     ended: bool = False
     closing_phase: str | None = None  # voice: "queued" -> "speaking" while the goodbye plays
+    transfer_phase: str | None = None  # phone: "queued" -> "speaking" -> "moving" to a person
 
     def evidence(self) -> TurnEvidence:
         return TurnEvidence(

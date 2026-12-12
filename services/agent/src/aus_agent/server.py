@@ -26,7 +26,7 @@ from aus_agent.bank_client import BankClient
 from aus_agent.bot import run_call
 from aus_agent.call_registry import CallInfo, registry
 from aus_agent.config import get_settings
-from aus_agent.plivo_xml import answer_xml, stream_url_for
+from aus_agent.plivo_xml import after_dial_xml, answer_xml, stream_url_for, transfer_xml
 from aus_agent.services import PHONE_SAMPLE_RATE
 from aus_agent.voice.call import VoiceCall
 from aus_shared.events import CallChannel
@@ -79,6 +79,43 @@ async def plivo_stream_status(request: Request) -> dict:
     form = await request.form()
     logger.info(f"Stream status {form.get('Event')} for call {form.get('CallUUID')}")
     return {"ok": True}
+
+
+async def _form(request: Request) -> dict[str, str]:
+    params = dict(request.query_params)
+    if request.method == "POST":
+        params.update({k: str(v) for k, v in (await request.form()).items()})
+    return params
+
+
+def _xml(body: str) -> Response:
+    return Response(body, media_type="application/xml")
+
+
+@app.api_route("/plivo/transfer", methods=["GET", "POST"])
+async def plivo_transfer(request: Request) -> Response:
+    """Plivo fetches this after the bank calls the Transfer API: ring the desk. The desk's
+    number comes from the bank for this handoff and call only."""
+    params = await _form(request)
+    call_uuid, handoff = params.get("CallUUID", ""), params.get("handoff", "")
+    target = await request.app.state.bank.transfer_target(handoff, call_uuid)
+    if target is None:
+        logger.warning(f"Call {call_uuid}: no desk to ring for this handoff")
+        return _xml(after_dial_xml(answered=False))
+    base = get_settings().public_base_url.rstrip("/")
+    logger.info(f"Call {call_uuid}: ringing the desk")
+    return _xml(transfer_xml(target.desk_number, target.caller_id,
+                             f"{base}/plivo/dial-status?handoff={handoff}"))  # fmt: skip
+
+
+@app.api_route("/plivo/dial-status", methods=["GET", "POST"])
+async def plivo_dial_status(request: Request) -> Response:
+    """The desk call ended, or was never answered."""
+    params = await _form(request)
+    call_uuid, status = params.get("CallUUID", ""), params.get("DialStatus", "")
+    logger.info(f"Call {call_uuid}: desk dial {status} ({params.get('DialHangupCause', '')})")
+    await request.app.state.bank.transfer_result(call_uuid, params.get("handoff", ""), status)
+    return _xml(after_dial_xml(answered=status.lower() == "completed"))
 
 
 @app.websocket("/plivo/ws")

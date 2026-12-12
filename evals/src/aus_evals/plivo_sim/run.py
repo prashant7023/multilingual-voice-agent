@@ -29,6 +29,9 @@ SCRIPTS = {
     "rate": [("say", "Ek saal ki FD par interest rate kitna hai?")],
     "bye": [("say", "Ek saal ki FD par interest rate kitna hai?"),
             ("say", "Theek hai, baad mein baat karte hain. Bye.")],
+    # The simulated call has no real Plivo call, so the transfer is refused: this checks the
+    # 'couldn't connect you' path end to end. The real transfer needs a real call.
+    "human": [("say", "Mujhe kisi insaan se baat karni hai, please connect kar do.")],
 }  # fmt: skip
 
 

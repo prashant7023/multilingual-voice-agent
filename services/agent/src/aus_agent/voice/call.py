@@ -350,7 +350,17 @@ class VoiceCall:
         if result.data.get("step_up") and self.state.auth_level < 3:
             self.state.auth_level = 3
         if result.data.get("transfer_pending"):
-            self.state.transfer_requested = True  # the phone line is moved by the channel
+            self.state.transfer_requested = True
+        # On the phone, the line moves to a person once 'connecting you' has played.
+        moving = (
+            tool is ToolName.TRANSFER_TO_HUMAN
+            and result.status is ResultStatus.OK
+            and bool(result.data.get("transfer_pending"))
+            and self.channel is CallChannel.PHONE
+        )
+        if moving:
+            self.state.transfer_phase = "queued"
+            self.worker.create_task(self._move_line_anyway(), name="transfer-fallback")
         closing = tool is ToolName.END_CALL and result.status is ResultStatus.OK
         if closing:
             # The server's goodbye is the last thing said; the line drops once it has played.
@@ -365,12 +375,39 @@ class VoiceCall:
             f"tool {tool.value} -> {result.status.value} "
             f"in {(time.perf_counter() - started) * 1000:.0f} ms"
         )
-        if closing:  # nothing more from the LLM after the goodbye
+        if closing or moving:  # nothing more from the LLM after the goodbye or handover
             await params.result_callback(
                 view, properties=FunctionCallResultProperties(run_llm=False)
             )
         else:
             await params.result_callback(view)
+
+    async def move_line(self) -> None:
+        """'Connecting you' has played. The bank asks Plivo to ring the desk; Plivo then
+        replaces our audio stream with that call and closes the socket itself. We must not
+        close it first: the answer XML would run on to <Hangup/> and drop the caller."""
+        self.state.transfer_phase = "moving"
+        reply = await self.bank.transfer_line(self.call_id, self.state.detected_language)
+        if reply.moved:
+            logger.info(f"Call {self.call_id}: handed to the desk; waiting for Plivo to take it")
+            self.state.ended = True
+            self.worker.create_task(self._hang_up_anyway(after=30.0), name="transfer-stuck")
+            return
+        logger.warning(f"Call {self.call_id}: transfer failed; telling the caller")
+        self.state.transfer_phase, self.state.transfer_requested = None, False
+        self.state.ended, self.state.closing_phase = True, "queued"
+        self.worker.create_task(self._hang_up_anyway(), name="hang-up-fallback")
+        if reply.say:
+            await self.speak(reply.say)
+        else:  # the bank itself is unreachable: there is no sentence we may say
+            await self.worker.queue_frame(EndFrame())
+
+    async def _move_line_anyway(self, after: float = 15.0) -> None:
+        """If 'connecting you' never reports finishing, move the line anyway."""
+        await asyncio.sleep(after)
+        if self.state.transfer_phase in ("queued", "speaking"):
+            logger.info(f"Call {self.call_id}: transfer sentence did not finish; moving anyway")
+            await self.move_line()
 
     async def _hang_up_anyway(self, after: float = 15.0) -> None:
         """If the goodbye never reports finishing (lost frame, no audio), end the call anyway."""

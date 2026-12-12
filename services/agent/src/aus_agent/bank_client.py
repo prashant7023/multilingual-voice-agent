@@ -7,12 +7,16 @@ import httpx
 
 from aus_shared.api import (
     AgentEventRequest,
+    DialResultRequest,
     KeypadRequest,
     KeypadResponse,
     SessionEndRequest,
     SessionStartRequest,
     SessionStartResponse,
     ToolCallRequest,
+    TransferLineRequest,
+    TransferLineResponse,
+    TransferTarget,
     TurnEvidence,
 )
 from aus_shared.envelope import ReasonCode, ResultStatus, ToolResult
@@ -78,3 +82,29 @@ class BankClient:
             return ToolResult.refused(ResultStatus.UNAVAILABLE, ReasonCode.BANK_TIMEOUT)
         except httpx.HTTPError:
             return ToolResult.refused(ResultStatus.UNAVAILABLE, ReasonCode.BANK_ERROR)
+
+    # --- moving the phone line to a person (telephony code only, never the LLM) -----------
+    async def transfer_line(self, call_id: str, language: str | None) -> TransferLineResponse:
+        """A failure here is a failed transfer: the caller hears the bank's fallback, if any."""
+        body = TransferLineRequest(call_id=call_id, language=language)
+        try:
+            r = await self._http.post("/session/transfer", json=body.model_dump(), timeout=8.0)
+            r.raise_for_status()
+            return TransferLineResponse.model_validate(r.json())
+        except httpx.HTTPError:
+            return TransferLineResponse(moved=False)
+
+    async def transfer_target(self, handoff_id: str, call_id: str) -> TransferTarget | None:
+        try:
+            r = await self._http.get(
+                "/session/transfer-target", params={"handoff_id": handoff_id, "call_id": call_id}
+            )
+            r.raise_for_status()
+            return TransferTarget.model_validate(r.json())
+        except httpx.HTTPError:
+            return None
+
+    async def transfer_result(self, call_id: str, handoff_id: str, dial_status: str) -> None:
+        body = DialResultRequest(call_id=call_id, handoff_id=handoff_id, dial_status=dial_status)
+        with contextlib.suppress(httpx.HTTPError):
+            await self._http.post("/session/transfer-result", json=body.model_dump())

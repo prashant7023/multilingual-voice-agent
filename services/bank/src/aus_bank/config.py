@@ -37,7 +37,8 @@ class BankSettings(BaseSettings):
     # Phone line, used for human transfer.
     plivo_auth_id: str = ""
     plivo_auth_token: SecretStr = SecretStr("")
-    plivo_transfer_caller_id: str = ""
+    plivo_transfer_caller_id: str = ""  # must be a Plivo-rented Indian number
+    plivo_inbound_number: str = ""  # used as the caller ID when the line above is blank
     public_base_url: str = ""
     desk_cards_number: str = ""
     desk_general_number: str = ""

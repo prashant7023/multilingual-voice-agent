@@ -1,5 +1,7 @@
 """Session lifecycle and keypad input, called by the agent's telephony code (not the LLM)."""
 
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from aus_bank.api.deps import (
@@ -12,17 +14,24 @@ from aus_bank.api.deps import (
     SettingsDep,
     require_agent_token,
 )
-from aus_bank.control import verification
+from aus_bank.control import phrases, verification
 from aus_bank.control.gateway import build_context
+from aus_bank.telephony import plivo
+from aus_bank.telephony.routing import desk_number
 from aus_shared.api import (
     AgentEventRequest,
+    DialResultRequest,
     KeypadRequest,
     KeypadResponse,
     SessionEndRequest,
     SessionStartRequest,
     SessionStartResponse,
+    TransferLineRequest,
+    TransferLineResponse,
+    TransferTarget,
     TurnEvidence,
 )
+from aus_shared.banking import Department
 from aus_shared.envelope import ResultStatus
 from aus_shared.events import Actor, EventType
 
@@ -95,3 +104,114 @@ async def keypad(
         say=result.say,
         auth_level=int(session.auth_level),
     )
+
+
+# --- moving the phone line to a person ----------------------------------------------------
+
+
+@router.post("/transfer", response_model=TransferLineResponse, response_model_exclude_none=True)
+async def transfer_line(
+    body: TransferLineRequest,
+    sessions: SessionsDep,
+    settings: SettingsDep,
+    db: DbDep,
+    audit: AuditDep,
+) -> TransferLineResponse:
+    """Called once the caller has heard 'connecting you'. Asks the provider to move the call
+    to the desk for the handoff `transfer_to_human` saved. If that cannot happen, the caller
+    hears a server sentence and the handoff becomes a callback."""
+    session = await sessions.get(body.call_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no live session for this call")
+    async with db.acquire() as conn:
+        handoff = await conn.fetchrow(
+            "SELECT handoff_id, department FROM control.handoffs"
+            " WHERE call_id = $1 AND status = 'ringing' ORDER BY created_at DESC LIMIT 1",
+            body.call_id,
+        )
+    if handoff is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "no transfer was requested on this call")
+    department = handoff["department"]
+    token = settings.plivo_auth_token.get_secret_value()
+    base = settings.public_base_url.rstrip("/")
+    problem = None
+    if not desk_number(settings, Department(department)):
+        problem = "no_desk_number"
+    elif not (settings.plivo_auth_id and token):
+        problem = "no_provider_credentials"
+    elif not base.startswith("https://"):
+        problem = "no_public_url"
+    if problem is None:
+        await audit.write(
+            session.interaction_id,
+            actor=Actor.CONTROL,
+            type=EventType.TRANSFER_STARTED,
+            auth_level=int(session.auth_level),
+            result_summary={"stage": "dialling_desk", "department": department},
+        )
+        try:
+            await plivo.transfer_call(
+                settings.plivo_auth_id,
+                token,
+                body.call_id,
+                f"{base}/plivo/transfer?handoff={handoff['handoff_id']}",
+            )
+            return TransferLineResponse(moved=True)
+        except plivo.TransferFailed as e:
+            problem = f"provider_refused ({e})"
+    await audit.write(
+        session.interaction_id,
+        actor=Actor.CONTROL,
+        type=EventType.ERROR,
+        auth_level=int(session.auth_level),
+        result_summary={"stage": "transfer", "problem": problem, "department": department},
+    )
+    async with db.acquire() as conn:
+        await conn.execute(
+            "UPDATE control.handoffs SET status = 'callback' WHERE handoff_id = $1",
+            handoff["handoff_id"],
+        )
+    hindi = (body.language or session.reply_language or "").lower().startswith("hi")
+    return TransferLineResponse(moved=False, say=phrases.desk_unreachable(hindi))
+
+
+@router.get("/transfer-target", response_model=TransferTarget)
+async def transfer_target(
+    handoff_id: str, call_id: str, settings: SettingsDep, db: DbDep
+) -> TransferTarget:
+    """For the provider's webhook only: the desk to ring for this handoff. The call may have
+    left the agent already, so this does not need a live session."""
+    try:
+        hid = uuid.UUID(handoff_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such handoff") from None
+    async with db.acquire() as conn:
+        department = await conn.fetchval(
+            "SELECT department FROM control.handoffs WHERE handoff_id = $1 AND call_id = $2",
+            hid,
+            call_id,
+        )
+    number = desk_number(settings, Department(department)) if department else None
+    caller_id = settings.plivo_transfer_caller_id or settings.plivo_inbound_number
+    if not (number and caller_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no desk for this handoff")
+    return TransferTarget(desk_number=number, caller_id=caller_id)
+
+
+@router.post("/transfer-result", status_code=status.HTTP_204_NO_CONTENT)
+async def transfer_result(body: DialResultRequest, db: DbDep) -> None:
+    """The desk answered (`completed`) or did not (busy, no-answer, failed, timeout)."""
+    try:
+        hid = uuid.UUID(body.handoff_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such handoff") from None
+    answered = body.dial_status.lower() == "completed"
+    async with db.acquire() as conn:
+        await conn.execute(
+            "UPDATE control.handoffs SET status = $3,"
+            " accepted_at = CASE WHEN $3 = 'accepted' THEN now() ELSE accepted_at END"
+            " WHERE handoff_id = $1 AND call_id = $2",
+            hid,
+            body.call_id,
+            "accepted" if answered else "failed",
+        )

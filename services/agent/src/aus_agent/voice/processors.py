@@ -178,7 +178,8 @@ class SpeechMonitor(FrameProcessor):
 
     A read-back counts as completed only when the bot started and then stopped speaking after it
     was queued, without an interruption. After `end_call`, the call ends once the server's
-    goodbye has played (or been cut off by the caller).
+    goodbye has played (or been cut off by the caller). After `transfer_to_human` on the phone,
+    the line moves to a person once 'connecting you' has played.
     """
 
     HANG_UP_DELAY = 0.6  # seconds: lets the phone network play the last audio it holds
@@ -195,6 +196,8 @@ class SpeechMonitor(FrameProcessor):
                 state.readback_phase = "speaking"
             if state.closing_phase == "queued":
                 state.closing_phase = "speaking"
+            if state.transfer_phase == "queued":
+                state.transfer_phase = "speaking"
         elif isinstance(frame, BotStoppedSpeakingFrame):
             if state.readback_phase == "speaking":
                 state.readback_phase = None
@@ -202,6 +205,9 @@ class SpeechMonitor(FrameProcessor):
             if state.closing_phase == "speaking":  # earlier speech does not count
                 state.closing_phase = "done"
                 self.create_task(self._hang_up(), name="hang-up")
+            if state.transfer_phase == "speaking":  # 'connecting you' has played
+                state.transfer_phase = "moving"
+                self.create_task(self.call.move_line(), name="transfer")
         elif isinstance(frame, InterruptionFrame) and state.readback_phase:
             state.readback_phase = None  # interrupted: the caller did not hear it in full
         await self.push_frame(frame, direction)
@@ -213,7 +219,7 @@ class SpeechMonitor(FrameProcessor):
 
 class ReadbackMuteStrategy(BaseUserMuteStrategy):
     """The caller is muted while a read-back plays, so a stray 'haan' cannot confirm a sentence
-    they have not heard in full."""
+    they have not heard in full, and while the call is being moved to a person."""
 
     def __init__(self, call: "VoiceCall", **kwargs) -> None:
         super().__init__(**kwargs)
@@ -221,7 +227,8 @@ class ReadbackMuteStrategy(BaseUserMuteStrategy):
 
     async def process_frame(self, frame: Frame) -> bool:
         await super().process_frame(frame)
-        return self.call.state.readback_phase is not None
+        state = self.call.state
+        return state.readback_phase is not None or state.transfer_phase is not None
 
 
 def fallback_sentence(lang: ReplyLanguage) -> str:

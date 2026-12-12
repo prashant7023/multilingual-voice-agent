@@ -61,6 +61,36 @@ class AgentEventRequest(BaseModel):
     summary: dict[str, Any] = Field(default_factory=dict)
 
 
+class TransferLineRequest(BaseModel):
+    """Sent by the agent's telephony code once the 'connecting you' sentence has played."""
+
+    call_id: str
+    language: str | None = None  # the caller's language, for any sentence the bank writes
+
+
+class TransferLineResponse(BaseModel):
+    """`moved`: the provider accepted the transfer. Otherwise `say` is spoken and the call
+    ends. Never carries the desk's number."""
+
+    moved: bool
+    say: str | None = None
+
+
+class TransferTarget(BaseModel):
+    """Who to ring. Goes from the bank to the telephony webhook only, never to the LLM."""
+
+    desk_number: str
+    caller_id: str
+
+
+class DialResultRequest(BaseModel):
+    """What the provider reported when the desk's phone stopped ringing or the call ended."""
+
+    call_id: str
+    handoff_id: str
+    dial_status: str
+
+
 class KeypadResponse(BaseModel):
     """What pipeline code needs after keypad input: what to say, and whether the caller's
     level changed (so it can switch the LLM's tool list). Never the digits themselves."""

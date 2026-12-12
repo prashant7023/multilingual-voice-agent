@@ -9,6 +9,7 @@ import uuid
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from aus_bank.config import get_settings
 from aus_bank.main import create_app
@@ -253,4 +254,71 @@ def test_demo_binding_recognises_a_judges_phone(client):
     assert r.status_code == 200, r.text
     call = Call(client, judge)
     assert call.start["recognised"] is True
+    call.end("answered")
+
+
+@needs_db
+def test_transfer_moves_the_line_to_the_desk_for_this_call_only(client, monkeypatch):
+    from aus_bank.telephony import plivo
+
+    moved: list[tuple[str, str]] = []
+
+    async def fake_transfer(auth_id, auth_token, call_uuid, aleg_url):
+        moved.append((call_uuid, aleg_url))
+
+    monkeypatch.setattr(plivo, "transfer_call", fake_transfer)
+    monkeypatch.setattr(settings, "desk_general_number", "919800000000")
+    monkeypatch.setattr(settings, "desk_cards_number", "")
+    monkeypatch.setattr(settings, "plivo_auth_id", "test-id")
+    monkeypatch.setattr(settings, "plivo_auth_token", SecretStr("test-token"))
+    monkeypatch.setattr(settings, "public_base_url", "https://bot.example.com")
+
+    call = Call(client, C1.mobile)
+    # No handoff yet: nothing to move.
+    r = client.post("/session/transfer", json={"call_id": call.id})
+    assert r.status_code == 409
+    handoff = call.tool(
+        "transfer_to_human",
+        department="cards_and_fraud",
+        reason_code="explicit_request",
+        summary="Caller asked for a person about a card.",
+    )["data"]["handoff_id"]
+
+    r = client.post("/session/transfer", json={"call_id": call.id})
+    assert r.json() == {"moved": True}
+    assert moved == [(call.id, f"https://bot.example.com/plivo/transfer?handoff={handoff}")]
+
+    # The webhook gets the desk (cards falls back to general) only for the matching call.
+    params = {"handoff_id": handoff, "call_id": call.id}
+    target = client.get("/session/transfer-target", params=params).json()
+    assert target["desk_number"] == "919800000000" and target["caller_id"]
+    other = {"handoff_id": handoff, "call_id": "someone-else"}
+    assert client.get("/session/transfer-target", params=other).status_code == 404
+
+    r = client.post(
+        "/session/transfer-result",
+        json={"call_id": call.id, "handoff_id": handoff, "dial_status": "completed"},
+    )
+    assert r.status_code == 204
+    with psycopg.connect(ADMIN, sslmode="require") as conn:
+        status = conn.execute(
+            "SELECT status FROM control.handoffs WHERE handoff_id = %s", (handoff,)
+        ).fetchone()[0]
+    assert status == "accepted"
+    call.end("transferred")
+
+
+@needs_db
+def test_transfer_without_a_desk_becomes_a_callback_with_a_server_sentence(client, monkeypatch):
+    monkeypatch.setattr(settings, "desk_general_number", "")
+    monkeypatch.setattr(settings, "desk_cards_number", "")
+    call = Call(client, C2.mobile)
+    call.tool(
+        "transfer_to_human",
+        department="general",
+        reason_code="explicit_request",
+        summary="Caller asked for a person.",
+    )
+    r = client.post("/session/transfer", json={"call_id": call.id, "language": "en"}).json()
+    assert r["moved"] is False and "couldn't connect you" in r["say"]
     call.end("answered")

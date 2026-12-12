@@ -181,6 +181,19 @@ def goodbye(hindi: bool) -> str:
     return "Thank you for calling AU Small Finance Bank. Have a good day. Goodbye!"
 
 
+def desk_unreachable(hindi: bool) -> str:
+    """The phone line could not be moved to a person. The context packet is already saved."""
+    if hindi:
+        return (
+            "माफ़ कीजिए, अभी मैं आपको team से नहीं जोड़ पाई। आपकी बात note कर ली गई है, "
+            "थोड़ी देर बाद फिर call कीजिए। " + goodbye(True)
+        )
+    return (
+        "Sorry, I couldn't connect you to the team just now. Your request is noted, so please "
+        "call again in a little while. " + goodbye(False)
+    )
+
+
 def readback_incomplete(hindi: bool) -> str:
     if hindi:
         return "मैं पहले पूरी बात दोहरा देती हूँ, फिर आप बताइए।"
