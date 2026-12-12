@@ -55,8 +55,10 @@ async def get_rate(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     """args: product, variant?, tenure?, amount?. Exact rows from the rates table, or
     needs_clarification when the question matches several rows."""
     store = ctx.knowledge
+    # The product words decide the product; the variant ("Visa Gold") only narrows it, so a
+    # variant word can never pull in another product ("gold" -> gold loan).
     asked = " ".join(str(args.get(k) or "") for k in ("product", "variant"))
-    product = store.match_product(asked)
+    product = store.match_product(str(args.get("product") or "")) or store.match_product(asked)
     if product is None:
         return ToolResult.refused(ResultStatus.NOT_FOUND, ReasonCode.NO_APPROVED_CONTENT)
     rows = store.rows_for(product)

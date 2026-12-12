@@ -75,6 +75,17 @@ async def test_card_fee_asks_which_card(settings):
     assert r.data["rates"][0]["value"] == "0"
 
 
+async def test_variant_words_never_pull_in_another_product(settings):
+    """Regression, 12 Dec: 'Visa Gold' matched gold loan rates."""
+    r = await get_rate(
+        ctx(settings), {"product": "debit card", "variant": "Visa Gold", "tenure": "annual"}
+    )
+    assert r.status is ResultStatus.OK
+    assert [(i["product"], i["value"]) for i in r.data["rates"]] == [
+        ("Debit card annual fee", "249")
+    ]
+
+
 async def test_unknown_product_has_no_approved_content(settings):
     r = await get_rate(ctx(settings), {"product": "bitcoin"})
     assert r.reason is ReasonCode.NO_APPROVED_CONTENT

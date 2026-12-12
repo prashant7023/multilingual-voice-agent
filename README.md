@@ -54,7 +54,7 @@ Pipecat 1.18 · Plivo (India, mu-law 8 kHz) · Sarvam Saaras v4 and Bulbul v4 Fl
 
 ## Running it
 
-Phases 1 to 3 are done: the architecture, the synthetic bank and knowledge base, and the control layer with all 16 tools. The agent brain comes next. Phase records are in [docs/phases/](docs/phases/).
+Phases 1 to 4 are done: the architecture, the synthetic bank and knowledge base, the control layer with all 16 tools, and the agent brain, which passes a 40-case text benchmark in English, Hindi and Hinglish. Voice comes next. Phase records are in [docs/phases/](docs/phases/).
 
 ```bash
 python -m pip install --user uv        # once
@@ -63,6 +63,8 @@ cp .env.example .env                   # then fill in the Supabase URLs
 python -m uv run poe check             # lint + unit tests (no keys or database needed)
 python -m uv run poe db-migrate        # create the schema in Supabase
 python -m uv run poe data              # generate the mock bank and knowledge base, load them
+python -m uv run poe chat              # talk to the agent in the terminal (needs an LLM key)
+python -m uv run poe eval-text         # the 40-case text benchmark
 python -m uv run poe bank              # bank service on :8001
 python -m uv run poe agent             # agent service on :8000
 ```

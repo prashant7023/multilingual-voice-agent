@@ -27,11 +27,26 @@ DEPARTMENT_NAMES = {
 async def transfer_to_human(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     """args: department, reason_code, summary. Stores the context packet the human sees, then
     marks the call for transfer. The phone line itself is moved in Phase 5."""
+    # No silent defaults: a transfer to the wrong desk is worse than a quick retry.
+    missing = [k for k in ("department", "reason_code", "summary") if not args.get(k)]
+    if missing:
+        return ToolResult.refused(
+            ResultStatus.DENIED,
+            ReasonCode.INVALID_REQUEST,
+            data={"missing": missing, "departments": [d.value for d in Department]},
+        )
     try:
-        department = Department(args.get("department", "general"))
-        reason = TransferReason(args.get("reason_code", "explicit_request"))
+        department = Department(args["department"])
+        reason = TransferReason(args["reason_code"])
     except ValueError:
-        return ToolResult.refused(ResultStatus.DENIED, ReasonCode.INVALID_REQUEST)
+        return ToolResult.refused(
+            ResultStatus.DENIED,
+            ReasonCode.INVALID_REQUEST,
+            data={
+                "departments": [d.value for d in Department],
+                "reason_codes": [r.value for r in TransferReason],
+            },
+        )
     s = ctx.session
     async with ctx.db.acquire() as conn:
         actions = await conn.fetch(

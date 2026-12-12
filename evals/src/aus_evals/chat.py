@@ -76,8 +76,7 @@ async def run(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    if sys.platform == "win32":
-        sys.stdout.reconfigure(encoding="utf-8")  # Devanagari in the Windows console
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)  # Devanagari; no buffering
     p = argparse.ArgumentParser(prog="aus-chat", description="Text chat with AU Saathi")
     p.add_argument("--customer", default="CIF0000001")
     p.add_argument("--number", help="call from this number instead (e.g. unregistered)")

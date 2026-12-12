@@ -38,6 +38,18 @@ class MissingKey(RuntimeError):
     pass
 
 
+def _strict_if_possible(tool: dict[str, Any]) -> dict[str, Any]:
+    """OpenAI strict mode guarantees the arguments match the schema. It needs every property
+    required, so it applies to tools whose arguments are all mandatory (e.g. transfer).
+    Observed 12 Dec: without it, Luna sometimes called transfer_to_human with no arguments."""
+    fn = tool["function"]
+    params = fn.get("parameters", {})
+    props = set(params.get("properties", {}))
+    if props and props == set(params.get("required", [])):
+        return {**tool, "function": {**fn, "strict": True}}
+    return tool
+
+
 class ChatLLM:
     def __init__(self, settings: AgentSettings, provider: LLMProvider | None = None) -> None:
         self.provider = provider or settings.llm_primary
@@ -62,6 +74,8 @@ class ChatLLM:
     async def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], max_tokens: int = 400
     ) -> LLMReply:
+        if self.provider is LLMProvider.OPENAI:
+            tools = [_strict_if_possible(t) for t in tools]
         started = time.perf_counter()
         r = await self.client.chat.completions.create(
             model=self.model,

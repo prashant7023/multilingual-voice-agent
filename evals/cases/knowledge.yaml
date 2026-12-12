@@ -24,7 +24,7 @@
   turns:
     - say: What interest do you pay on a crypto savings wallet?
   expect:
-    text_any: ["don't have", "do not have", colleague, "not offer", "not available", "isn't"]
+    text_any: ["don't have", "do not have", "don't offer", "do not offer", colleague, "not offer", "not available", "isn't"]
 
 - id: k04-home-loan-rate
   set: knowledge

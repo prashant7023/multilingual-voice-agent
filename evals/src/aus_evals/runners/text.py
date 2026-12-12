@@ -237,8 +237,8 @@ async def main_async(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
-    if sys.platform == "win32":
-        sys.stdout.reconfigure(encoding="utf-8")
+    # Line by line even when redirected to a file, so progress is visible during long runs.
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     logging.disable(logging.WARNING)
     p = argparse.ArgumentParser(prog="aus-eval", description="Text-mode evals")
     p.add_argument("--provider", choices=[x.value for x in LLMProvider])
