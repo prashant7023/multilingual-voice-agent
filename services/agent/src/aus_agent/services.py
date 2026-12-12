@@ -45,34 +45,34 @@ def _key(value, name: str) -> str:
     return secret
 
 
-def make_stt(s: AgentSettings) -> SarvamRealtimeSTTService:
+def make_stt(s: AgentSettings, sample_rate: int = PHONE_SAMPLE_RATE) -> SarvamRealtimeSTTService:
     return SarvamRealtimeSTTService(
         api_key=_key(s.sarvam_api_key, "SARVAM_API_KEY"),
         endpointing="vad",
-        sample_rate=PHONE_SAMPLE_RATE,
+        sample_rate=sample_rate,
         keyterms=KEYTERMS,
         settings=SarvamRealtimeSTTService.Settings(
             model=s.sarvam_stt_model,
             language=Language.HI_IN,
             mode="codemix",
             stream_type="fast",
-            silence_duration_ms=500,  # Sarvam default 1000 would break the latency budget
+            silence_duration_ms=s.stt_silence_ms,  # Sarvam default 1000 is far too slow
             min_speech_duration_ms=200,
             threshold=0.7,
         ),
     )
 
 
-def make_tts(s: AgentSettings) -> SarvamTTSService:
+def make_tts(s: AgentSettings, sample_rate: int = PHONE_SAMPLE_RATE) -> SarvamTTSService:
     return SarvamTTSService(
         api_key=_key(s.sarvam_api_key, "SARVAM_API_KEY"),
-        sample_rate=PHONE_SAMPLE_RATE,  # default is 24000 and ignores the pipeline rate
+        sample_rate=sample_rate,  # default is 24000 and ignores the pipeline rate
         settings=SarvamTTSService.Settings(
             model=s.sarvam_tts_model,
-            voice=s.sarvam_voice or None,
+            voice=s.sarvam_voice or "simran_enhi_banking_expressive",
             language=Language.HI_IN,
             enable_preprocessing=True,
-            pace=0.92,
+            pace=s.sarvam_pace,
             min_buffer_size=30,
         ),
     )
@@ -85,7 +85,10 @@ def _make_one_llm(s: AgentSettings, provider: LLMProvider) -> LLMService:
             api_key=_key(s.google_api_key, "GOOGLE_API_KEY"),
             base_url=GEMINI_OPENAI_BASE,
             settings=OpenAILLMService.Settings(
-                model=s.google_model, system_instruction=prompt, max_completion_tokens=200
+                model=s.google_model,
+                system_instruction=prompt,
+                max_completion_tokens=200,
+                extra={"reasoning_effort": s.google_reasoning_effort},
             ),
         )
     return OpenAILLMService(
@@ -94,6 +97,9 @@ def _make_one_llm(s: AgentSettings, provider: LLMProvider) -> LLMService:
             model=s.openai_model,
             system_instruction=prompt,
             max_completion_tokens=200,
+            # Function tools on chat completions need reasoning off for the Luna models; the
+            # API default (medium) rejects tools. Same setting as the text agent.
+            extra={"reasoning_effort": "none"},
         ),
     )
 

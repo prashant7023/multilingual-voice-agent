@@ -174,6 +174,13 @@ def unclear_reply(hindi: bool) -> str:
     )
 
 
+def goodbye(hindi: bool) -> str:
+    """The closing line. The call is hung up as soon as it has played."""
+    if hindi:
+        return "AU Small Finance Bank को call करने के लिए धन्यवाद। आपका दिन शुभ हो, नमस्ते!"
+    return "Thank you for calling AU Small Finance Bank. Have a good day. Goodbye!"
+
+
 def readback_incomplete(hindi: bool) -> str:
     if hindi:
         return "मैं पहले पूरी बात दोहरा देती हूँ, फिर आप बताइए।"

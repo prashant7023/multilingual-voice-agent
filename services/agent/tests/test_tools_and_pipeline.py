@@ -2,9 +2,9 @@ import pytest
 from pydantic import SecretStr
 
 from aus_agent.bank_client import BankClient
-from aus_agent.bot import CallContext, build_worker, function_schemas
 from aus_agent.config import AgentSettings
 from aus_agent.tools import SPECS, specs_for_stage, to_json_schema
+from aus_agent.voice.call import VoiceCall, schemas
 from aus_shared.events import CallChannel
 from aus_shared.tools import ToolName, ToolStage, tools_for_stage
 
@@ -34,7 +34,7 @@ def test_schemas_are_stable_and_closed():
 
 
 def test_pipecat_function_schemas_build():
-    assert len(function_schemas(ToolStage.PUBLIC)) == len(tools_for_stage(ToolStage.PUBLIC))
+    assert len(schemas(ToolStage.PUBLIC).standard_tools) == len(tools_for_stage(ToolStage.PUBLIC))
 
 
 class _FakeTransport:
@@ -52,23 +52,20 @@ class _FakeTransport:
         return self._out
 
 
-@pytest.mark.parametrize("fallback", [None])
-async def test_pipeline_builds_with_dummy_keys(fallback):
+@pytest.mark.parametrize(("fallback", "rate"), [(None, 8000), ("google", 16000)])
+async def test_pipeline_builds_with_dummy_keys(fallback, rate):
     """Constructs every service with today's Pipecat API. Nothing connects until the worker runs."""
     settings = AgentSettings(
         _env_file=None,
         sarvam_api_key=SecretStr("dummy"),
         openai_api_key=SecretStr("dummy"),
+        google_api_key=SecretStr("dummy"),
         llm_fallback=fallback,
     )
     bank = BankClient("http://localhost:1", "t")
     try:
-        worker = build_worker(
-            _FakeTransport(),
-            CallContext(call_id="c1", caller_number=None, channel=CallChannel.EVAL_TEXT),
-            settings,
-            bank,
-        )
-        assert worker is not None
+        call = VoiceCall(bank, settings, "c1", None, CallChannel.BROWSER, sample_rate=rate)
+        worker = call.build(_FakeTransport())
+        assert worker is not None and call.worker is worker
     finally:
         await bank.aclose()

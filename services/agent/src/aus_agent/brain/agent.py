@@ -28,11 +28,10 @@ from aus_shared.tools import ToolName, ToolStage
 MAX_TOOL_ROUNDS = 6
 
 GREETING = {
-    ReplyLanguage.HINGLISH: "नमस्ते, AU Small Finance Bank में आपका स्वागत है। मैं AU Saathi हूँ, "
-    "एक AI assistant, और यह एक demo line है। आप Hindi या English में बात कर सकते हैं। "
-    "बताइए, मैं क्या मदद करूँ?",
-    ReplyLanguage.ENGLISH: "Welcome to AU Small Finance Bank. I'm AU Saathi, an AI assistant, "
-    "on a demo line. You can speak in Hindi or English. How can I help?",
+    ReplyLanguage.HINGLISH: "नमस्ते! मैं AU Saathi हूँ, AU Small Finance Bank की AI assistant, "
+    "demo line पर। बताइए, कैसे मदद करूँ?",
+    ReplyLanguage.ENGLISH: "Hello! I'm AU Saathi, AU Small Finance Bank's AI assistant, on a "
+    "demo line. How can I help?",
 }
 REPAIR_NOTE = (
     "Your draft reply was not spoken because a safety check failed ({}). Answer again. State "

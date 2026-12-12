@@ -1,0 +1,380 @@
+"""One voice call: session, tool handlers, the Pipecat pipeline and its lifecycle.
+
+Shares the text agent's prompt, tool schemas, safety checks and language tracker. Differences
+that come from audio:
+- Server-written sentences (`say`) are spoken by code straight to text-to-speech, verbatim;
+  the LLM is told they were already spoken.
+- A read-back counts as completed only when it finished playing (SpeechMonitor), and the caller
+  is muted while it plays.
+- Keypad digits go to the bank from the KeypadRouter, never to the LLM.
+"""
+
+import asyncio
+import time
+from typing import Any
+
+from loguru import logger
+from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
+from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADParams
+from pipecat.frames.frames import (
+    EndFrame,
+    FunctionCallResultProperties,
+    LLMMessagesAppendFrame,
+    LLMSetToolsFrame,
+    TTSSpeakFrame,
+)
+from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
+from pipecat.pipeline.pipeline import Pipeline
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker, ProcessorUnusablePolicy
+from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.aggregators.llm_response_universal import (
+    LLMContextAggregatorPair,
+    LLMUserAggregatorParams,
+)
+from pipecat.services.llm_service import FunctionCallParams
+from pipecat.transports.base_transport import BaseTransport
+from pipecat.turns.user_start import MinWordsUserTurnStartStrategy, VADUserTurnStartStrategy
+from pipecat.turns.user_stop import ExternalUserTurnStopStrategy
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
+
+from aus_agent.bank_client import BankClient
+from aus_agent.brain.agent import GREETING, REPAIR_NOTE, VERIFIED_NOTE
+from aus_agent.brain.prompt import call_note, kb_numbers
+from aus_agent.config import AgentSettings
+from aus_agent.language import LanguageTracker, ReplyLanguage
+from aus_agent.safety.grounding import Grounding, normalise
+from aus_agent.safety.redaction import Redaction
+from aus_agent.services import PHONE_SAMPLE_RATE, make_llm, make_stt, make_tts
+from aus_agent.tools import SPECS, specs_for_stage
+from aus_agent.turn_state import TurnState
+from aus_agent.voice.processors import (
+    InputRedaction,
+    KeypadRouter,
+    PreSpeechChecks,
+    ReadbackMuteStrategy,
+    SpeechMonitor,
+    fallback_sentence,
+)
+from aus_shared.envelope import ResultStatus
+from aus_shared.events import CallChannel, Disposition
+from aus_shared.tools import ToolName, ToolStage
+
+VOICE_NOTE = (
+    "This is a live phone call. When a tool result contains `already_spoken`, that exact text "
+    "has already been played to the caller: never repeat or rephrase it. After such a result, "
+    "say nothing more unless one short follow-up is truly needed."
+)
+# Short acknowledgements while a lookup runs. They never imply success or failure.
+FILLERS = {
+    ReplyLanguage.ENGLISH: "One moment.",
+    ReplyLanguage.HINDI: "जी, एक second।",
+    ReplyLanguage.HINGLISH: "जी, एक second।",
+}
+FILLER_TOOLS = {
+    ToolName.GET_ACCOUNT_BALANCE,
+    ToolName.GET_FIXED_DEPOSIT,
+    ToolName.GET_LOAN_DETAILS,
+    ToolName.GET_CREDIT_CARD,
+    ToolName.GET_DEBIT_CARD_STATUS,
+    ToolName.GET_RECENT_TRANSACTIONS,
+    ToolName.GET_RELATIONSHIP_SUMMARY,
+    ToolName.GET_RATE,
+    ToolName.SEARCH_KNOWLEDGE,
+}
+STATE_CHANGING = {ToolName.CONFIRM_CARD_ACTION, ToolName.TRANSFER_TO_HUMAN}
+
+
+def schemas(stage: ToolStage) -> ToolsSchema:
+    return ToolsSchema(
+        standard_tools=[
+            FunctionSchema(
+                name=s.name.value,
+                description=s.description,
+                properties=s.properties,
+                required=list(s.required),
+            )
+            for s in specs_for_stage(stage)
+        ]
+    )
+
+
+class VoiceCall:
+    def __init__(
+        self,
+        bank: BankClient,
+        settings: AgentSettings,
+        call_id: str,
+        caller_number: str | None,
+        channel: CallChannel,
+        sample_rate: int = PHONE_SAMPLE_RATE,
+    ) -> None:
+        self.bank, self.settings = bank, settings
+        self.call_id, self.caller_number, self.channel = call_id, caller_number, channel
+        self.sample_rate = sample_rate
+        self.state = TurnState(call_id=call_id)
+        self.lang = LanguageTracker()
+        self.guard = Grounding(kb_numbers=set(kb_numbers()))
+        self.worker: PipelineWorker | None = None
+        self.recognised = False
+        self.interaction_id: str | None = None
+        self.latencies_ms: list[float] = []
+        self._first_words = True
+        self._spoken_this_turn: list[str] = []  # server sentences played since the caller spoke
+
+    # --- lifecycle -----------------------------------------------------------------
+    async def start_session(self) -> None:
+        session = await self.bank.start_session(self.call_id, self.caller_number, self.channel)
+        self.recognised, self.interaction_id = session.recognised, session.interaction_id
+        logger.info(
+            f"Call {self.call_id}: interaction {self.interaction_id}, recognised={self.recognised}"
+        )
+
+    async def end_session(self) -> None:
+        disposition = (
+            Disposition.TRANSFERRED if self.state.transfer_requested else Disposition.ANSWERED
+        )
+        try:
+            await self.bank.end_session(self.call_id, disposition)
+        except Exception as exc:  # the call is over either way; never raise on hang-up
+            logger.warning(f"end_session failed: {exc}")
+        if self.latencies_ms:
+            ordered = sorted(self.latencies_ms)
+            logger.info(
+                f"Call {self.call_id} latency: p50 {ordered[len(ordered) // 2]:.0f} ms, "
+                f"max {ordered[-1]:.0f} ms over {len(ordered)} turns"
+            )
+
+    async def greet(self) -> None:
+        greeting = GREETING[ReplyLanguage.HINGLISH]
+        self.guard.add_server_sentence(greeting)
+        await self.worker.queue_frame(TTSSpeakFrame(greeting))
+
+    # --- pipeline ------------------------------------------------------------------
+    def build(self, transport: BaseTransport) -> PipelineWorker:
+        stt = make_stt(self.settings, self.sample_rate)
+        tts = make_tts(self.settings, self.sample_rate)
+        llm = make_llm(self.settings)
+        for spec in SPECS.values():
+            llm.register_function(
+                spec.name.value,
+                self._handler,
+                cancel_on_interruption=spec.name not in STATE_CHANGING,
+                timeout_secs=8.0,
+            )
+
+        @llm.event_handler("on_function_calls_started")
+        async def _filler(service, function_calls) -> None:
+            if any(
+                ToolName(c.function_name) in FILLER_TOOLS
+                for c in function_calls
+                if c.function_name in ToolName._value2member_map_
+            ):
+                text = FILLERS[self.lang.current]
+                self.guard.add_server_sentence(text)
+                await service.push_frame(TTSSpeakFrame(text, append_to_context=False))
+
+        context = LLMContext(
+            messages=[
+                {"role": "system", "content": call_note(self.recognised)},
+                {"role": "system", "content": VOICE_NOTE},
+            ],
+            tools=schemas(ToolStage.PUBLIC),
+        )
+        user_agg, assistant_agg = LLMContextAggregatorPair(
+            context,
+            user_params=LLMUserAggregatorParams(
+                # Barge-in: about a second of caller speech (local VAD) or two
+                # transcribed words stops the agent, even during the greeting.
+                vad_analyzer=SileroVADAnalyzer(
+                    params=VADParams(start_secs=self.settings.barge_in_seconds, stop_secs=0.4)
+                ),
+                user_turn_strategies=UserTurnStrategies(
+                    start=[
+                        VADUserTurnStartStrategy(),
+                        MinWordsUserTurnStartStrategy(min_words=2, use_interim=True),
+                    ],
+                    stop=[ExternalUserTurnStopStrategy(timeout=0.3, wait_for_transcript=True)],
+                ),
+                # Read-backs stay uninterruptible; everything else can be cut off.
+                user_mute_strategies=[ReadbackMuteStrategy(self)],
+                user_idle_timeout=15.0,
+            ),
+        )
+        latency = UserBotLatencyObserver()
+
+        @latency.event_handler("on_latency_measured")
+        async def _measured(observer, seconds) -> None:
+            self.latencies_ms.append(seconds * 1000)
+            logger.info(f"user -> bot latency {seconds * 1000:.0f} ms")
+
+        pipeline = Pipeline(
+            [
+                transport.input(),
+                KeypadRouter(self),
+                stt,
+                InputRedaction(self),
+                user_agg,
+                llm,
+                PreSpeechChecks(self),
+                tts,
+                transport.output(),
+                SpeechMonitor(self),
+                assistant_agg,
+            ]
+        )
+        self.worker = PipelineWorker(
+            pipeline,
+            params=PipelineParams(
+                audio_in_sample_rate=self.sample_rate,
+                audio_out_sample_rate=self.sample_rate,
+                enable_metrics=True,
+                enable_usage_metrics=True,
+            ),
+            observers=[latency],
+            conversation_id=self.call_id,
+            processor_unusable_policy=ProcessorUnusablePolicy.END,
+        )
+        return self.worker
+
+    async def append_system(self, text: str, run_llm: bool = False) -> None:
+        await self.worker.queue_frame(
+            LLMMessagesAppendFrame([{"role": "system", "content": text}], run_llm=run_llm)
+        )
+
+    async def speak(self, text: str) -> None:
+        """A server-written sentence, played verbatim by code."""
+        self.guard.add_server_sentence(text)
+        self._spoken_this_turn.append(normalise(text))
+        await self.worker.queue_frame(TTSSpeakFrame(text))
+
+    # --- events from processors ------------------------------------------------------
+    async def on_caller_words(self, red: Redaction) -> str | None:
+        """Returns a language note to add before this utterance, if any."""
+        if red.changed:
+            await self.bank.event(
+                self.call_id,
+                "secret.redacted",
+                {"count": red.secrets + red.long_numbers, "kinds": red.kinds},
+            )
+        self.state.last_user_transcript = red.text
+        self.state.last_keypad_digit = None
+        self._spoken_this_turn = []
+        changed = self.lang.observe(red.text) or self._first_words
+        self._first_words = False
+        self.state.detected_language = self.lang.current.value
+        if changed:
+            await self.bank.event(self.call_id, "language.set", {"language": self.lang.current})
+            return self.lang.note
+        return None
+
+    def already_spoken(self, sentence: str) -> bool:
+        """True if the sentence repeats a server sentence played since the caller last spoke."""
+        n = normalise(sentence)
+        return bool(n) and any(n in s for s in self._spoken_this_turn)
+
+    async def on_keypad(self, digits: str) -> None:
+        resp = await self.bank.keypad(self.call_id, digits)
+        if resp.say:
+            await self.speak(resp.say)
+        if resp.auth_level is not None and resp.auth_level > self.state.auth_level:
+            await self._raise_level(resp.auth_level, run_llm=bool(resp.accepted))
+        elif not resp.accepted:
+            await self.append_system(
+                f"Keypad entry not accepted ({resp.status}). The caller has been told. If "
+                "verification is locked, offer a colleague.",
+                run_llm=resp.status == "VERIFICATION_LOCKED",
+            )
+
+    async def on_guard_blocked(self, blocked: list, nothing_kept: bool) -> None:
+        reasons = sorted({r for _, rs in blocked for r in rs})
+        await self.bank.event(
+            self.call_id, "guard.blocked", {"count": len(blocked), "reasons": reasons}
+        )
+        if nothing_kept:
+            await self.speak(fallback_sentence(self.lang.current))
+        await self.append_system(REPAIR_NOTE.format(", ".join(reasons)))
+
+    async def _raise_level(self, level: int, run_llm: bool) -> None:
+        self.state.auth_level = level
+        if level >= 2 and self.state.stage is ToolStage.PUBLIC:
+            self.state.stage = ToolStage.VERIFIED
+            await self.worker.queue_frame(LLMSetToolsFrame(tools=schemas(ToolStage.VERIFIED)))
+            await self.append_system(VERIFIED_NOTE, run_llm=run_llm)
+
+    # --- tools ---------------------------------------------------------------------------
+    async def _handler(self, params: FunctionCallParams) -> None:
+        started = time.perf_counter()
+        try:
+            tool = ToolName(params.function_name)
+        except ValueError:
+            await params.result_callback({"status": "denied", "reason": "UNKNOWN_TOOL"})
+            return
+        if tool not in {s.name for s in specs_for_stage(self.state.stage)}:
+            await params.result_callback({"status": "denied", "reason": "TOOL_NOT_AVAILABLE_NOW"})
+            return
+        args: dict[str, Any] = dict(params.arguments)
+        if tool is ToolName.PREPARE_CARD_ACTION:
+            self.state.readback_text, self.state.readback_completed = None, False
+        if tool is ToolName.CONFIRM_CARD_ACTION and self.state.pending_id:
+            args["pending_id"] = self.state.pending_id
+
+        result = await self.bank.call_tool(self.call_id, tool, args, self.state.evidence())
+        self.guard.add_facts(result.facts)
+        for passage in result.data.get("passages", []):
+            self.guard.add_passage_text(passage.get("text", ""))
+
+        view = result.model_dump(mode="json", exclude_none=True, exclude={"facts", "simulated"})
+        to_speak = result.say
+        if tool is ToolName.PREPARE_CARD_ACTION and result.status is ResultStatus.OK:
+            self.state.readback_text = result.say
+            self.state.pending_id = result.data.get("pending_id")
+            self.state.readback_phase = "queued"
+        if tool is ToolName.CONFIRM_CARD_ACTION:
+            self.state.last_keypad_digit = None
+            reason = result.reason.value if result.reason else None
+            if reason == "READBACK_INCOMPLETE" and self.state.readback_text:
+                to_speak = self.state.readback_text  # play the read-back again, in full
+                self.state.readback_phase = "queued"
+            if result.status is ResultStatus.OK and result.data.get("done"):
+                self.guard.successful_actions += 1
+            if result.status is not ResultStatus.NOT_CONFIRMED or reason in (
+                "CALLER_DECLINED",
+                "PENDING_EXPIRED",
+            ):
+                self.state.readback_text = None
+                self.state.readback_completed = False
+        if result.data.get("verified") and self.state.auth_level < 2:
+            await self._raise_level(2, run_llm=False)
+        if result.data.get("step_up") and self.state.auth_level < 3:
+            self.state.auth_level = 3
+        if result.data.get("transfer_pending"):
+            self.state.transfer_requested = True  # the phone line is moved by the channel
+        closing = tool is ToolName.END_CALL and result.status is ResultStatus.OK
+        if closing:
+            # The server's goodbye is the last thing said; the line drops once it has played.
+            self.state.ended, self.state.closing_phase = True, "queued"
+            self.worker.create_task(self._hang_up_anyway(), name="hang-up-fallback")
+
+        if to_speak:
+            view.pop("say", None)
+            view["already_spoken"] = to_speak
+            await self.speak(to_speak)
+        logger.info(
+            f"tool {tool.value} -> {result.status.value} "
+            f"in {(time.perf_counter() - started) * 1000:.0f} ms"
+        )
+        if closing:  # nothing more from the LLM after the goodbye
+            await params.result_callback(
+                view, properties=FunctionCallResultProperties(run_llm=False)
+            )
+        else:
+            await params.result_callback(view)
+
+    async def _hang_up_anyway(self, after: float = 15.0) -> None:
+        """If the goodbye never reports finishing (lost frame, no audio), end the call anyway."""
+        await asyncio.sleep(after)
+        if self.worker and not self.worker.has_finished():
+            logger.info(f"Call {self.call_id}: closing line did not finish; hanging up")
+            await self.worker.queue_frame(EndFrame())

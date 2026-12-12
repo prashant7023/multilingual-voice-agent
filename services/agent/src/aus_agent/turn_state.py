@@ -20,10 +20,12 @@ class TurnState:
     detected_language: str | None = None
     readback_text: str | None = None  # the server's read-back for the pending action
     readback_completed: bool = False  # set only when that exact text was delivered
+    readback_phase: str | None = None  # voice: "queued" -> "speaking" -> None when heard in full
     pending_id: str | None = None  # from prepare; attached to confirm by code, not the LLM
     last_keypad_digit: str | None = None
     transfer_requested: bool = False
     ended: bool = False
+    closing_phase: str | None = None  # voice: "queued" -> "speaking" while the goodbye plays
 
     def evidence(self) -> TurnEvidence:
         return TurnEvidence(

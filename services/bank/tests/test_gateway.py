@@ -81,3 +81,12 @@ async def test_audit_never_stores_verification_answers(sessions, audit, settings
 async def test_unknown_call_is_rejected(sessions, audit, settings):
     with pytest.raises(UnknownCall):
         await _call(ToolName.GET_RATE, "no-such-call", sessions, audit, settings)
+
+
+async def test_end_call_gives_the_server_goodbye(sessions, audit, settings):
+    result = await _call(
+        ToolName.END_CALL, "call-anon", sessions, audit, settings, disposition="answered"
+    )
+    assert result.status is ResultStatus.OK
+    assert result.data["hang_up"] is True
+    assert "Goodbye" in result.say or "धन्यवाद" in result.say

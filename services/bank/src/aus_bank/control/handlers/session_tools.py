@@ -4,6 +4,7 @@ import json
 import uuid
 from typing import Any
 
+from aus_bank.control import phrases
 from aus_bank.control.context import ToolContext
 from aus_bank.control.masking import mask_text
 from aus_bank.control.registry import tool
@@ -126,7 +127,7 @@ async def transfer_to_human(ctx: ToolContext, args: dict[str, Any]) -> ToolResul
 
 @tool(ToolName.END_CALL)
 async def end_call(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
-    """args: disposition. Recorded now; the agent hangs up after its closing line."""
+    """args: disposition. Recorded now; the agent speaks the closing line and hangs up."""
     try:
         disposition = Disposition(args.get("disposition", "answered"))
     except ValueError:
@@ -135,4 +136,6 @@ async def end_call(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     if s.disposition != Disposition.TRANSFERRED.value:
         s.disposition = disposition.value
         await ctx.sessions.save(s, "disposition")
-    return ToolResult.ok({"disposition": s.disposition, "hang_up": True})
+    return ToolResult.ok(
+        {"disposition": s.disposition, "hang_up": True}, say=phrases.goodbye(ctx.hindi)
+    )

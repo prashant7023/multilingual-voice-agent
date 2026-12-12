@@ -4,8 +4,9 @@ from xml.sax.saxutils import escape, quoteattr
 
 
 def answer_xml(stream_url: str, status_callback_url: str | None = None) -> str:
-    """Bidirectional mu-law 8 kHz stream. keepCallAlive lets a transfer run after the stream
-    closes; the trailing <Wait> stops an orphaned call from running off the end."""
+    """Bidirectional mu-law 8 kHz stream. With keepCallAlive, Plivo moves to the next element
+    when our stream closes, so the call hangs up as soon as the agent ends it. A transfer is
+    made with the Transfer API before the stream closes, which replaces this document."""
     callback = (
         f' statusCallbackUrl={quoteattr(status_callback_url)} statusCallbackMethod="POST"'
         if status_callback_url
@@ -17,7 +18,7 @@ def answer_xml(stream_url: str, status_callback_url: str | None = None) -> str:
         '  <Stream bidirectional="true" keepCallAlive="true" audioTrack="inbound"'
         ' contentType="audio/x-mulaw;rate=8000" streamTimeout="900"'
         f"{callback}>{escape(stream_url)}</Stream>\n"
-        '  <Wait length="30"/>\n'
+        "  <Hangup/>\n"
         "</Response>"
     )
 

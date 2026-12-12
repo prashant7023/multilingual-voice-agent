@@ -333,6 +333,7 @@ dependencies = [
     { name = "aus-shared" },
     { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "websockets" },
 ]
@@ -345,6 +346,7 @@ requires-dist = [
     { name = "aus-shared", editable = "packages/shared" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "python-dotenv", specifier = ">=1.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "websockets", specifier = ">=13" },
 ]

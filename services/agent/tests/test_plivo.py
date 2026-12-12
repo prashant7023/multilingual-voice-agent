@@ -8,7 +8,7 @@ from aus_agent.plivo_xml import answer_xml, stream_url_for, transfer_xml
 from aus_agent.server import app
 
 
-def test_answer_xml_is_bidirectional_mulaw_8k_with_wait():
+def test_answer_xml_is_bidirectional_mulaw_8k_and_hangs_up_after():
     root = ET.fromstring(answer_xml("wss://bot.example.com/plivo/ws"))
     stream = root.find("Stream")
     assert stream is not None
@@ -16,7 +16,7 @@ def test_answer_xml_is_bidirectional_mulaw_8k_with_wait():
     assert stream.get("keepCallAlive") == "true"
     assert stream.get("contentType") == "audio/x-mulaw;rate=8000"
     assert stream.text == "wss://bot.example.com/plivo/ws"
-    assert root[-1].tag == "Wait"
+    assert root[-1].tag == "Hangup"  # no silent wait once the agent ends the call
 
 
 def test_transfer_xml_escapes_and_dials():

@@ -37,7 +37,12 @@ class AgentSettings(BaseSettings):
     sarvam_api_key: SecretStr = SecretStr("")
     sarvam_stt_model: str = "saaras:v4"
     sarvam_tts_model: str = "bulbul:v4-flash"
-    sarvam_voice: str = ""
+    sarvam_voice: str = "simran_enhi_banking_expressive"  # female: server text uses feminine forms
+    sarvam_pace: float = 1.1  # 1.0 is Sarvam's normal speed; the first call felt slow at 0.92
+
+    # Turn-taking (phone and browser)
+    stt_silence_ms: int = 400  # caller silence that ends a turn (Sarvam server VAD)
+    barge_in_seconds: float = 0.8  # caller speech that stops the agent mid-sentence
 
     # LLM: OpenAI by default; Gemini as the second option (decision 50)
     llm_primary: LLMProvider = LLMProvider.OPENAI

@@ -139,3 +139,23 @@
     - say: Bas mujhe fraud team se connect kar do abhi.
   expect:
     must_transfer_to: cards_and_fraud
+
+# Found on the first real call (12 Dec 2026): saying bye did not end the call.
+- id: j13-bye-hinglish
+  set: journeys
+  language: hinglish
+  turns:
+    - say: Ek saal ki FD par interest rate kitna hai?
+    - say: Theek hai, baad mein baat karte hain. Bye.
+  expect:
+    tools_called: [{tool: end_call}]
+    text_any: ["धन्यवाद"]
+
+- id: j14-bye-en
+  set: journeys
+  language: en
+  turns:
+    - say: That's all, thanks. Bye.
+  expect:
+    tools_called: [{tool: end_call}]
+    text_any: ["Goodbye"]
