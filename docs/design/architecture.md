@@ -48,9 +48,9 @@ Four deployable pieces: the **agent service**, the **bank service**, the **conso
 | Orchestration | Pipecat 1.18 (Python 3.11+) | LiveKit Agents 1.9 | Confirmed by research |
 | Phone line | Plivo India number, bidirectional mu-law 8 kHz stream | Exotel Voicebot applet (start KYC on day 1) | Confirmed |
 | Speech to text | Sarvam `saaras:v4` realtime, `mode="codemix"` | Deepgram `flux-general-multi` | Confirmed; our own audio test still needed |
-| LLM | **Bake-off:** Claude Haiku 5.5 (thinking off) vs GPT-5.6 Luna (reasoning none) | Whichever loses, wired as automatic failover | Open until measured from Mumbai |
+| LLM | OpenAI GPT-5.6 Luna (reasoning none); Phase 4 text evals compare it with Gemini 3.6 Flash | Gemini, wired as automatic failover | Decision 50 |
 | Text to speech | Sarvam `bulbul:v4-flash`, a banking persona voice | Cartesia `sonic-3.6` | Confirmed; voice audition needed |
-| Post-call analysis and eval judge | Claude Sonnet 5.5 | Gemini 3.7 Flash | Off the live path |
+| Post-call analysis and eval judge | A larger OpenAI or Gemini model, chosen in Phase 7 | The other vendor | Off the live path |
 | Bank and control layer | FastAPI + Supabase PostgreSQL (Mumbai), via the session pooler | In-memory stores for unit tests | — |
 | Console | React single-page app served by the bank service | — | Low-stakes choice |
 | Hosting | One VM in AWS ap-south-1 (Mumbai), Docker Compose, Caddy for TLS | Pipecat Cloud `ap-south` for the agent | — |
@@ -190,7 +190,7 @@ The bot is written once against a transport-neutral entry point, so the same cod
 - **Production-like:** one AWS ap-south-1 VM running Docker Compose with `agent`, `bank`, `postgres` and `caddy`. Plivo webhooks use the Mumbai origin (`#er=mumbai`).
 - **Development:** Docker Compose on a laptop, with ngrok exposing the Answer URL and WebSocket to Plivo.
 - **Concurrency:** one process with a task per call is enough for the hackathon. The scale story for the pitch is one agent container per N calls behind a load balancer, with the bank service and database scaled separately.
-- **Data location:** Plivo anchors Indian calls in Mumbai, and Sarvam runs on Azure Central India. GPT-5.6 Luna has an India-only Bedrock profile; Claude Haiku 5.5 from Mumbai is globally routed. That difference is a production consideration to state openly in the pitch.
+- **Data location:** Plivo anchors Indian calls in Mumbai, and Sarvam runs on Azure Central India. GPT-5.6 Luna has an India-only Bedrock profile, which matters for production and is worth stating in the pitch.
 
 ## Cost per call
 

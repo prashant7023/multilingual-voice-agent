@@ -3,7 +3,7 @@ from pydantic import SecretStr
 
 from aus_agent.bank_client import BankClient
 from aus_agent.bot import CallContext, build_worker, function_schemas
-from aus_agent.config import AgentSettings, LLMProvider
+from aus_agent.config import AgentSettings
 from aus_agent.tools import SPECS, specs_for_stage, to_json_schema
 from aus_shared.events import CallChannel
 from aus_shared.tools import ToolName, ToolStage, tools_for_stage
@@ -52,13 +52,12 @@ class _FakeTransport:
         return self._out
 
 
-@pytest.mark.parametrize("fallback", [None, LLMProvider.OPENAI])
+@pytest.mark.parametrize("fallback", [None])
 async def test_pipeline_builds_with_dummy_keys(fallback):
     """Constructs every service with today's Pipecat API. Nothing connects until the worker runs."""
     settings = AgentSettings(
         _env_file=None,
         sarvam_api_key=SecretStr("dummy"),
-        anthropic_api_key=SecretStr("dummy"),
         openai_api_key=SecretStr("dummy"),
         llm_fallback=fallback,
     )

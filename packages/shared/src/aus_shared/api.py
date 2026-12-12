@@ -50,5 +50,10 @@ class KeypadRequest(BaseModel):
 
 
 class KeypadResponse(BaseModel):
+    """What pipeline code needs after keypad input: what to say, and whether the caller's
+    level changed (so it can switch the LLM's tool list). Never the digits themselves."""
+
     accepted: bool
+    status: str | None = None
     say: str | None = None
+    auth_level: int | None = None

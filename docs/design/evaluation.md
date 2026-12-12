@@ -44,7 +44,7 @@ Cases are plain YAML files in `evals/cases/`, each with an ID, language, the cal
 - **Final state:** the database row after the conversation.
 - **Audit:** the expected events exist and the hash chain verifies.
 
-**An LLM judge only for what code cannot see**: tone, concision, whether a clarification was a real question, whether the caveat was present. Each judge question is binary and tests one thing. The judge is a different, stronger model than the agent (Claude Sonnet 5.5), and its verdicts are spot-checked by a person on a sample of about 30 cases, with the agreement rate reported.
+**An LLM judge only for what code cannot see**: tone, concision, whether a clarification was a real question, whether the caveat was present. Each judge question is binary and tests one thing. The judge is a different, stronger model than the agent (chosen in Phase 7), and its verdicts are spot-checked by a person on a sample of about 30 cases, with the agreement rate reported.
 
 **Three runs per case.** The report gives the pass rate and the strict figure: the share of cases that pass all three runs. A voice agent that works two times in three is not reliable, and the strict figure shows that.
 

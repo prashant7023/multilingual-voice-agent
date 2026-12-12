@@ -21,7 +21,7 @@ Completed 11 December 2026. Every component exists with its real interfaces, wir
 | Shared contracts | `packages/shared` | Auth levels, 16 tools and their stages, result envelope, banking vocabulary, audit event types, request bodies |
 | Bank service | `services/bank` | FastAPI app; policy file; tool gateway (session → policy → audit → handler → audit); handler registry; fault injection; console and demo routes restricted to localhost without a password |
 | Database | `services/bank/src/aus_bank/db` | Schemas `bank`, `control`, `audit`; append-only trigger on audit events; least-privilege roles `aus_app` and `aus_console`; Alembic history |
-| Agent service | `services/agent` | Plivo Answer URL with caller capture by call ID; stream and transfer XML; bank client that turns any failure into `unavailable`; 16 tool schemas; full pipeline (Sarvam speech in and out, Claude or OpenAI, failover); processor placeholders |
+| Agent service | `services/agent` | Plivo Answer URL with caller capture by call ID; stream and transfer XML; bank client that turns any failure into `unavailable`; 16 tool schemas; full pipeline (Sarvam speech in and out, an OpenAI-compatible LLM, failover); processor placeholders |
 | Evals | `evals` | Case file format |
 | Mock data | `tools/mockdata` | Package layout and spec |
 

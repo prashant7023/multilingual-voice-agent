@@ -50,11 +50,11 @@ scripts/        Reset, load, and one-off tools
 
 ## Stack
 
-Pipecat 1.18 · Plivo (India, mu-law 8 kHz) · Sarvam Saaras v4 and Bulbul v4 Flash · Claude Haiku 5.5 or GPT-5.6 Luna (decided by a bake-off) · FastAPI · Supabase PostgreSQL (Mumbai).
+Pipecat 1.18 · Plivo (India, mu-law 8 kHz) · Sarvam Saaras v4 and Bulbul v4 Flash · OpenAI GPT-5.6 Luna (Gemini 3.6 Flash as the second option) · FastAPI · Supabase PostgreSQL (Mumbai).
 
 ## Running it
 
-Phases 1 and 2 are done: the architecture is in place, and the synthetic bank and knowledge base are generated and loaded. Tool logic comes next. Phase records are in [docs/phases/](docs/phases/).
+Phases 1 to 3 are done: the architecture, the synthetic bank and knowledge base, and the control layer with all 16 tools. The agent brain comes next. Phase records are in [docs/phases/](docs/phases/).
 
 ```bash
 python -m pip install --user uv        # once

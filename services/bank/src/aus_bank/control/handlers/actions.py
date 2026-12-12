@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from aus_bank.control import actions
+from aus_bank.control import actions, verification
 from aus_bank.control.context import ToolContext
 from aus_bank.control.registry import tool
 from aus_shared.envelope import ToolResult
@@ -24,4 +24,4 @@ async def confirm_card_action(ctx: ToolContext, args: dict[str, Any]) -> ToolRes
 @tool(ToolName.REQUEST_STEP_UP)
 async def request_step_up(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     """Send a simulated one-time code; the caller types it on the keypad."""
-    raise NotImplementedError("Phase 3")
+    return await verification.issue_otp(ctx)

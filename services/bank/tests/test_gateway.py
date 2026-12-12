@@ -34,14 +34,15 @@ async def test_unverified_caller_is_refused_and_audited(sessions, audit, setting
     assert audit.types() == [EventType.TOOL_REQUESTED, EventType.POLICY_DECIDED]
 
 
-async def test_allowed_call_reaches_handler_and_is_audited_both_sides(sessions, audit, settings):
-    # Handlers are stubs in Phase 1, so an allowed call reports NOT_IMPLEMENTED, never success.
+async def test_handler_failure_is_unavailable_and_audited_both_sides(sessions, audit, settings):
+    # No database in a unit test, so the handler fails: the agent must hear "unavailable".
     result = await _call(ToolName.GET_ACCOUNT_BALANCE, "call-verified", sessions, audit, settings)
     assert result.status is ResultStatus.UNAVAILABLE
-    assert result.reason is ReasonCode.NOT_IMPLEMENTED
+    assert result.reason is ReasonCode.BANK_ERROR
     assert audit.types() == [
         EventType.TOOL_REQUESTED,
         EventType.POLICY_DECIDED,
+        EventType.ERROR,
         EventType.BANK_CALLED,
     ]
 
@@ -57,16 +58,24 @@ async def test_injected_bank_error_is_reported_as_unavailable(sessions, audit, s
     assert EventType.ERROR in audit.types()
 
 
-async def test_audit_never_stores_raw_digits(sessions, audit, settings):
+async def test_audit_masks_full_numbers_but_keeps_last4(sessions, audit, settings):
     await _call(
         ToolName.GET_ACCOUNT_BALANCE,
         "call-verified",
         sessions,
         audit,
         settings,
-        account_hint="4821",
+        account_hint="2201234567892752 or 4821",
     )
-    assert audit.events[0]["args_masked"] == {"account_hint": "XXXX"}
+    assert audit.events[0]["args_masked"] == {"account_hint": "XXXXXXXXXXXX2752 or 4821"}
+
+
+async def test_audit_never_stores_verification_answers(sessions, audit, settings):
+    await _call(
+        ToolName.SUBMIT_VERIFICATION, "call-anon", sessions, audit, settings,
+        factor="dob", value="23041987",
+    )  # fmt: skip
+    assert audit.events[0]["args_masked"] == {"factor": "dob", "value": "[redacted]"}
 
 
 async def test_unknown_call_is_rejected(sessions, audit, settings):

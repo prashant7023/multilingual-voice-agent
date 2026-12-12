@@ -10,7 +10,7 @@ The bet is the same as v1, and research strengthened it: **the AI only talks; ev
 
 Three things changed materially from v1:
 
-1. **The LLM is not settled.** Evidence favours Claude Haiku 5.5 over GPT-5.6 Luna on tool-call accuracy; a two-hour bake-off from Mumbai decides.
+1. **The LLM is OpenAI GPT-5.6 Luna, checked against Gemini 3.6 Flash.** Benchmarks show Luna making more tool-call errors than Gemini, so Phase 4's text evals compare the two before one is locked in.
 2. **The latency target is 1.5 s, not 1.1 s.** The speech model's end-of-speech window is longer than v1 assumed.
 3. **The deadline is not the finish line.** Submission is 20 December, but the finale on 28–30 December includes live testing by the jury.
 
@@ -44,10 +44,10 @@ The full list of changes, with evidence, is in [decisions.md](decisions.md).
 | Orchestration | Pipecat 1.18 | LiveKit Agents |
 | Phone line | Plivo India number, mu-law 8 kHz stream | Exotel; browser call |
 | Speech to text | Sarvam `saaras:v4` realtime, code-mix mode | Deepgram `flux-general-multi` |
-| LLM | Bake-off: Claude Haiku 5.5 vs GPT-5.6 Luna | The other one, as automatic failover |
+| LLM | OpenAI GPT-5.6 Luna (compared with Gemini in Phase 4) | Gemini 3.6 Flash, as automatic failover |
 | Text to speech | Sarvam `bulbul:v4-flash` | Cartesia `sonic-3.6` |
 | Bank, control layer, audit | FastAPI + Supabase PostgreSQL (Mumbai) | — |
-| Post-call analysis, eval judge | Claude Sonnet 5.5 | Gemini 3.7 Flash |
+| Post-call analysis, eval judge | A larger OpenAI or Gemini model | The other vendor |
 | Hosting | Laptop + ngrok until 20 Dec; AWS Mumbai for the finale | Pipecat Cloud Mumbai |
 
 Detail and reasoning: [architecture.md](../design/architecture.md).
@@ -132,7 +132,7 @@ One developer, in nine phases: architecture, mock data, bank logic, agent brain,
 
 | Item | Needed by |
 | --- | --- |
-| API keys in a local `.env`: one LLM (Anthropic recommended), then Sarvam and Plivo | Phase 4 and 5 |
+| API keys in a local `.env`: OpenAI and Gemini (Phase 4), then Sarvam and Plivo (Phase 5) | Phase 4 and 5 |
 | Plivo: India data region and KYC confirmed; a caller ID for transfers | Phase 5 |
 | Mentor: is a real phone number allowed in the demo? Does the HackerEarth open-source clause apply? | Phase 8 |
 | Name check on "AU Saathi" | Phase 8 |

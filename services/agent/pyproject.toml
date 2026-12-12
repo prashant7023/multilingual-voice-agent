@@ -5,7 +5,7 @@ description = "AU Saathi voice agent: Plivo phone line, Pipecat pipeline, speech
 requires-python = ">=3.12"
 dependencies = [
     "aus-shared",
-    "pipecat-ai[sarvam,anthropic,openai,runner,webrtc]>=1.18",
+    "pipecat-ai[sarvam,openai,runner,webrtc]>=1.18",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "httpx>=0.28",

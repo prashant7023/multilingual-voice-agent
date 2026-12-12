@@ -1,6 +1,6 @@
 # Build plan
 
-One developer, building with Claude, in phases. Each phase ends with a check that must pass before the next one starts. API keys are not needed until Phase 4, so the first three phases cost nothing.
+One developer, in phases. Each phase ends with a check that must pass before the next one starts. API keys are not needed until Phase 4, so the first three phases cost nothing.
 
 Design details are in [docs/design/](../design/); reasoning is in [decisions.md](decisions.md).
 
@@ -60,8 +60,8 @@ Estimates at list prices, for development and evals:
 | --- | --- | --- |
 | Plivo | Existing account; one number for a month, about 200 test minutes | ₹300 |
 | Sarvam | ₹100 free credit, then about 400 minutes of speech and 500,000 characters of voice | ₹1,200 |
-| LLM for the agent (Claude Haiku 5.5) | Thousands of eval conversations, mostly cached input | ₹1,000–1,800 |
-| LLM for judging and summaries (Claude Sonnet 5.5, batch) | A few hundred judged cases | ₹500 |
+| LLM for the agent (GPT-5.6 Luna; Gemini free tier for casual testing) | Thousands of eval conversations, mostly cached input | ₹1,500–2,500 |
+| LLM for judging and summaries (a larger model, batch) | A few hundred judged cases | ₹500 |
 | Hosting | Laptop and ngrok's free tier | ₹0 |
 | Database | Supabase free tier (pauses after a week without activity; resume from the dashboard) | ₹0 |
 | **Total** | | **about ₹3,000–4,000** |
@@ -75,7 +75,7 @@ How we keep it there:
 
 ## LLM choice under these constraints
 
-The bake-off between Claude Haiku 5.5 and GPT-5.6 Luna ([decisions.md](decisions.md), decision 1) moves to Phase 9, when OpenAI access arrives. Until then the agent runs on whichever key you hold, with Claude Haiku 5.5 as the default. The LLM layer is provider-neutral, so switching is a setting.
+No Anthropic access, so the agent runs on OpenAI GPT-5.6 Luna, with Gemini 3.6 Flash as the second option ([decisions.md](decisions.md), decision 50). Phase 4 runs the same text-mode evals on both and keeps the one with fewer tool errors; the other becomes the automatic failover. Until 20 December that needs a small paid OpenAI balance and a free Gemini key; OpenAI access is provided after that.
 
 ## Cut order
 

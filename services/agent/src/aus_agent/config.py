@@ -14,8 +14,8 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 class LLMProvider(StrEnum):
-    ANTHROPIC = "anthropic"
     OPENAI = "openai"
+    GOOGLE = "google"  # Gemini; wired in Phase 4
 
 
 class AgentSettings(BaseSettings):
@@ -39,13 +39,13 @@ class AgentSettings(BaseSettings):
     sarvam_tts_model: str = "bulbul:v4-flash"
     sarvam_voice: str = ""
 
-    # LLM: provider-neutral; the bake-off decides the default (decision 1)
-    llm_primary: LLMProvider = LLMProvider.ANTHROPIC
+    # LLM: OpenAI by default; Gemini as the second option (decision 50)
+    llm_primary: LLMProvider = LLMProvider.OPENAI
     llm_fallback: LLMProvider | None = None
-    anthropic_api_key: SecretStr = SecretStr("")
-    anthropic_model: str = "claude-haiku-5-5"
     openai_api_key: SecretStr = SecretStr("")
     openai_model: str = "gpt-5.6-luna"
+    google_api_key: SecretStr = SecretStr("")
+    google_model: str = "gemini-3.6-flash"
 
     # Bank service
     bank_service_url: str = "http://localhost:8001"

@@ -9,7 +9,6 @@ from pathlib import Path
 
 from pipecat.pipeline.llm_switcher import LLMSwitcher
 from pipecat.pipeline.service_switcher import ServiceSwitcherStrategyFailover
-from pipecat.services.anthropic.llm import AnthropicLLMService
 from pipecat.services.llm_service import LLMService
 from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.services.sarvam.stt import SarvamRealtimeSTTService
@@ -86,19 +85,8 @@ def make_tts(s: AgentSettings) -> SarvamTTSService:
 
 def _make_one_llm(s: AgentSettings, provider: LLMProvider) -> LLMService:
     prompt = system_prompt()
-    if provider is LLMProvider.ANTHROPIC:
-        return AnthropicLLMService(
-            api_key=_key(s.anthropic_api_key, "ANTHROPIC_API_KEY"),
-            retry_on_timeout=True,
-            retry_timeout_secs=2.0,
-            settings=AnthropicLLMService.Settings(
-                model=s.anthropic_model,
-                system_instruction=prompt,
-                max_tokens=200,
-                enable_prompt_caching=True,
-                system_prompt_cache_ttl="1h",
-            ),
-        )
+    if provider is LLMProvider.GOOGLE:
+        raise NotImplementedError("Gemini is wired in Phase 4 (pipecat-ai[google])")
     return OpenAILLMService(
         api_key=_key(s.openai_api_key, "OPENAI_API_KEY"),
         settings=OpenAILLMService.Settings(

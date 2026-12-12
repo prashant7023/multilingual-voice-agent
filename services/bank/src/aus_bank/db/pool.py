@@ -28,6 +28,15 @@ def connect_kwargs(dsn: str) -> dict:
     return kwargs
 
 
+async def _no_reset(conn: asyncpg.Connection) -> None:
+    """Skip asyncpg's reset query when a connection returns to the pool.
+
+    The default runs a round trip on every release (about 46 ms to Mumbai from the laptop).
+    The service never changes session state (no SET, LISTEN or advisory locks), so there is
+    nothing to reset. Transactions always close inside their `async with` block.
+    """
+
+
 async def open_pool(dsn: str) -> asyncpg.Pool | None:
     """Open the pool, or return None if the database is unreachable or not configured.
 
@@ -39,7 +48,12 @@ async def open_pool(dsn: str) -> asyncpg.Pool | None:
         return None
     try:
         return await asyncpg.create_pool(
-            dsn, min_size=1, max_size=5, command_timeout=5, **connect_kwargs(dsn)
+            dsn,
+            min_size=2,
+            max_size=5,
+            command_timeout=5,
+            reset=_no_reset,
+            **connect_kwargs(dsn),
         )
     except (OSError, asyncpg.PostgresError) as exc:
         log.error("Database unreachable at startup: %s", exc)

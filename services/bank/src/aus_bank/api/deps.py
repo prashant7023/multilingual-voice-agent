@@ -1,13 +1,12 @@
 """Shared route dependencies."""
 
 import hmac
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request, status
 
 from aus_bank.audit.writer import AuditWriter
 from aus_bank.config import BankSettings, get_settings
-from aus_bank.control.gateway import SessionStore
 from aus_bank.control.policy import Policy, get_policy
 
 
@@ -43,7 +42,7 @@ def require_console_access(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "set CONSOLE_PASSWORD for remote access")
 
 
-def get_sessions(request: Request) -> SessionStore:
+def get_sessions(request: Request) -> Any:
     return request.app.state.sessions
 
 
@@ -55,7 +54,18 @@ def get_db(request: Request):
     return request.app.state.db
 
 
+def get_knowledge(request: Request):
+    return request.app.state.knowledge
+
+
+def get_keys(request: Request):
+    return request.app.state.keys
+
+
 PolicyDep = Annotated[Policy, Depends(get_policy)]
 SettingsDep = Annotated[BankSettings, Depends(get_settings)]
-SessionsDep = Annotated[SessionStore, Depends(get_sessions)]
+SessionsDep = Annotated[Any, Depends(get_sessions)]
 AuditDep = Annotated[AuditWriter, Depends(get_audit)]
+DbDep = Annotated[Any, Depends(get_db)]
+KnowledgeDep = Annotated[Any, Depends(get_knowledge)]
+KeysDep = Annotated[Any, Depends(get_keys)]
