@@ -28,7 +28,10 @@ def _str(desc: str, enum: list[str] | None = None) -> dict[str, Any]:
     return spec
 
 
-HINT = "What the caller said to identify it, e.g. 'Royale wala' or 'ending 4821'. Omit if unsaid."
+HINT = (
+    "The caller's own words naming the product, e.g. 'debit card', 'Royale wala', "
+    "'ending 4821'. Always include it if the caller said it; omit only if unsaid."
+)
 
 SPECS: dict[ToolName, ToolSpec] = {
     s.name: s
@@ -118,8 +121,7 @@ SPECS: dict[ToolName, ToolSpec] = {
         ToolSpec(
             ToolName.CONFIRM_CARD_ACTION,
             "Call after the caller answers the read-back. The system checks their actual words.",
-            {"pending_id": _str("The id returned by prepare_card_action.")},
-            ("pending_id",),
+            {"pending_id": _str("The id returned by prepare_card_action (optional).")},
         ),
         ToolSpec(
             ToolName.REQUEST_STEP_UP,

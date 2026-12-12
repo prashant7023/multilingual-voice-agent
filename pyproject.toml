@@ -54,6 +54,8 @@ data-generate = { cmd = "aus-mockdata generate", help = "Write data/raw/mock_au_
 data-load = { cmd = "aus-mockdata load", help = "Replace all bank data in Supabase with the workbook" }
 kb-build = { cmd = "aus-mockdata kb", help = "Build kb/built/ from kb/source/" }
 data = { cmd = "aus-mockdata all", help = "Generate, build the knowledge base, and load" }
+chat = { cmd = "aus-chat", help = "Text chat with the agent (bank runs in-process)" }
+eval-text = { cmd = "aus-eval", help = "Text-mode evals; add -- --provider google, --set, --case, -v" }
 bank = { cmd = "uvicorn aus_bank.main:app --port 8001 --reload", help = "Run the bank service" }
 agent = { cmd = "uvicorn aus_agent.server:app --port 8000 --reload", help = "Run the agent service" }
 check = { sequence = ["lint", "test"], help = "Lint and unit tests" }

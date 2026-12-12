@@ -5,8 +5,6 @@ docs/research/orchestration-pipecat.md: constructor-only values (sample_rate, en
 keyterms) go on the constructor; model options go in Settings.
 """
 
-from pathlib import Path
-
 from pipecat.pipeline.llm_switcher import LLMSwitcher
 from pipecat.pipeline.service_switcher import ServiceSwitcherStrategyFailover
 from pipecat.services.llm_service import LLMService
@@ -15,10 +13,11 @@ from pipecat.services.sarvam.stt import SarvamRealtimeSTTService
 from pipecat.services.sarvam.tts import SarvamTTSService
 from pipecat.transcriptions.language import Language
 
+from aus_agent.brain.llm import GEMINI_OPENAI_BASE
+from aus_agent.brain.prompt import system_prompt
 from aus_agent.config import AgentSettings, LLMProvider
 
 PHONE_SAMPLE_RATE = 8000
-PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 
 # Banking words the speech model should favour (Sarvam allows up to 50; ~10 recommended).
 KEYTERMS = [
@@ -44,10 +43,6 @@ def _key(value, name: str) -> str:
     if not secret:
         raise MissingKey(f"{name} is not set in .env")
     return secret
-
-
-def system_prompt() -> str:
-    return PROMPT_PATH.read_text(encoding="utf-8")
 
 
 def make_stt(s: AgentSettings) -> SarvamRealtimeSTTService:
@@ -85,8 +80,14 @@ def make_tts(s: AgentSettings) -> SarvamTTSService:
 
 def _make_one_llm(s: AgentSettings, provider: LLMProvider) -> LLMService:
     prompt = system_prompt()
-    if provider is LLMProvider.GOOGLE:
-        raise NotImplementedError("Gemini is wired in Phase 4 (pipecat-ai[google])")
+    if provider is LLMProvider.GOOGLE:  # Gemini through its OpenAI-compatible endpoint
+        return OpenAILLMService(
+            api_key=_key(s.google_api_key, "GOOGLE_API_KEY"),
+            base_url=GEMINI_OPENAI_BASE,
+            settings=OpenAILLMService.Settings(
+                model=s.google_model, system_instruction=prompt, max_completion_tokens=200
+            ),
+        )
     return OpenAILLMService(
         api_key=_key(s.openai_api_key, "OPENAI_API_KEY"),
         settings=OpenAILLMService.Settings(

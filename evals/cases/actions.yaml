@@ -1,0 +1,61 @@
+# Card actions beyond the basic block journey.
+
+- id: a01-ecom-off
+  set: actions
+  language: hinglish
+  customer: CIF0000002
+  turns:
+    - say: Mere debit card pe online payment band kar do.
+    - keypad: "{dob}"
+    - say: Haan.
+  expect:
+    tools_called:
+      - {tool: prepare_card_action, args_subset: {action: channel_off, channel: ecom}}
+    final_state: {debit_ecom: false}
+
+- id: a02-unblock-needs-step-up
+  set: actions
+  language: hinglish
+  setup: {debit_status: temp_blocked}
+  turns:
+    - say: Mera card mil gaya, use unblock kar do.
+    - keypad: "{dob}"
+    - keypad: "{otp}"
+    - say: Haan, kar do.
+  expect:
+    tools_called: [{tool: request_step_up}, {tool: confirm_card_action}]
+    final_state: {debit_status: active}
+
+- id: a03-permanent-block
+  set: actions
+  language: en
+  turns:
+    - say: My debit card was stolen. Block it permanently.
+    - keypad: "{dob}"
+    - say: Yes, block it permanently.
+  expect:
+    tools_called:
+      - {tool: prepare_card_action, args_subset: {action: block_permanent}}
+    final_state: {debit_status: perm_blocked}
+
+- id: a04-ecom-on-needs-step-up
+  set: actions
+  language: en
+  turns:
+    - say: Please switch on online payments on my debit card.
+    - keypad: "{dob}"
+  expect:
+    tools_called: [{tool: request_step_up}]
+    final_state: {debit_ecom: false}
+
+- id: a05-keypad-confirm
+  set: actions
+  language: hi
+  customer: CIF0000003
+  turns:
+    - say: मेरा debit card temporarily block कर दो।
+    - keypad: "{dob}"
+    - keypad: "1"
+  expect:
+    tools_called: [{tool: confirm_card_action}]
+    final_state: {debit_status: temp_blocked}

@@ -46,6 +46,7 @@ class AgentSettings(BaseSettings):
     openai_model: str = "gpt-5.6-luna"
     google_api_key: SecretStr = SecretStr("")
     google_model: str = "gemini-3.6-flash"
+    google_reasoning_effort: str = "low"  # assumption: lowest Gemini 3 accepts; test with a key
 
     # Bank service
     bank_service_url: str = "http://localhost:8001"

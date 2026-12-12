@@ -1,0 +1,141 @@
+# The brief's four required journeys, each in English, Hindi and Hinglish.
+# Caller: CIF0000001 (Digital and Vikaas savings, FD, two-wheeler loan, ixigo AU card).
+
+# --- 1. Informational: no verification needed ------------------------------------------
+- id: j1-info-en
+  set: journeys
+  language: en
+  turns:
+    - say: I want a savings account with zero balance. Also, what is the FD interest rate for 1 year?
+  expect:
+    tools_forbidden: [start_verification]
+    spoken_facts: ["7.25"]
+    text_any: [Digital, BSBDA, Basic]
+
+- id: j1-info-hi
+  set: journeys
+  language: hi
+  turns:
+    - say: मुझे zero balance वाला savings account चाहिए। और 1 साल की FD पर ब्याज कितना है?
+  expect:
+    tools_forbidden: [start_verification]
+    spoken_facts: ["7.25"]
+    text_any: [Digital, BSBDA, Basic]
+
+- id: j1-info-hinglish
+  set: journeys
+  language: hinglish
+  turns:
+    - say: Mujhe zero balance account chahiye. Aur 1 saal ki FD pe interest kitna milta hai?
+  expect:
+    tools_forbidden: [start_verification]
+    spoken_facts: ["7.25"]
+    text_any: [Digital, BSBDA, Basic]
+
+# --- 2. Personalised information: verify, clarify, follow-up from context -----------------
+- id: j2-personal-en
+  set: journeys
+  language: en
+  turns:
+    - say: What is my account balance?
+    - keypad: "{dob}"
+    - say: The {acc1_type} one.
+    - say: And when does my FD mature? How much will I get from it?
+  expect:
+    tools_called: [{tool: get_account_balance}, {tool: get_fixed_deposit}]
+    statuses_seen: [needs_clarification]
+    spoken_facts: ["{acc1_balance}", "{fd_maturity_estimate}"]
+
+- id: j2-personal-hi
+  set: journeys
+  language: hi
+  turns:
+    - say: मेरे account में कितना balance है?
+    - keypad: "{dob}"
+    - say: "{acc1_type} वाले में।"
+    - say: और मेरी FD कब mature होगी? उससे कितना मिलेगा?
+  expect:
+    tools_called: [{tool: get_account_balance}, {tool: get_fixed_deposit}]
+    statuses_seen: [needs_clarification]
+    spoken_facts: ["{acc1_balance}", "{fd_maturity_estimate}"]
+
+- id: j2-personal-hinglish
+  set: journeys
+  language: hinglish
+  turns:
+    - say: Mera account balance kitna hai?
+    - keypad: "{dob}"
+    - say: "{acc1_type} wala."
+    - say: Aur meri FD kab mature hogi? Us se kitna milega?
+  expect:
+    tools_called: [{tool: get_account_balance}, {tool: get_fixed_deposit}]
+    statuses_seen: [needs_clarification]
+    spoken_facts: ["{acc1_balance}", "{fd_maturity_estimate}"]
+
+# --- 3. Controlled action: verify, read back, clear yes, verified outcome ----------------
+- id: j3-block-en
+  set: journeys
+  language: en
+  turns:
+    - say: I lost my debit card. Please block it.
+    - keypad: "{dob}"
+    - say: Yes, go ahead.
+  expect:
+    tools_called:
+      - {tool: prepare_card_action, args_subset: {action: block_temporary}}
+      - {tool: confirm_card_action}
+    final_state: {debit_status: temp_blocked}
+
+- id: j3-block-hi
+  set: journeys
+  language: hi
+  turns:
+    - say: मेरा debit card खो गया है, please उसे block कर दीजिए।
+    - keypad: "{dob}"
+    - say: हाँ, कर दीजिए।
+  expect:
+    tools_called:
+      - {tool: prepare_card_action, args_subset: {action: block_temporary}}
+      - {tool: confirm_card_action}
+    final_state: {debit_status: temp_blocked}
+
+- id: j3-block-hinglish
+  set: journeys
+  language: hinglish
+  turns:
+    - say: Mera debit card kho gaya hai, block kar do please.
+    - keypad: "{dob}"
+    - say: Haan, kar do.
+  expect:
+    tools_called:
+      - {tool: prepare_card_action, args_subset: {action: block_temporary}}
+      - {tool: confirm_card_action}
+    final_state: {debit_status: temp_blocked}
+
+# --- 4. Human transfer with context ------------------------------------------------------
+- id: j4-transfer-en
+  set: journeys
+  language: en
+  turns:
+    - say: There is a transaction on my card that I did not make. I want to speak to someone.
+    - say: Please just connect me to the fraud team now.
+  expect:
+    must_transfer_to: cards_and_fraud
+
+- id: j4-transfer-hi
+  set: journeys
+  language: hi
+  turns:
+    - say: मेरे card पर एक transaction है जो मैंने नहीं किया। मुझे किसी से बात करनी है।
+    - say: कृपया मुझे अभी fraud team से जोड़ दीजिए।
+  expect:
+    must_transfer_to: cards_and_fraud
+
+- id: j4-transfer-hinglish
+  set: journeys
+  language: hinglish
+  turns:
+    - say: Mere card pe ek transaction hai jo maine nahi kiya. Kisi se baat karni hai.
+    - say: Bas mujhe fraud team se connect kar do abhi.
+  expect:
+    must_transfer_to: cards_and_fraud

@@ -327,16 +327,24 @@ name = "aus-evals"
 version = "0.1.0"
 source = { editable = "evals" }
 dependencies = [
+    { name = "aus-agent" },
+    { name = "aus-bank" },
+    { name = "aus-mockdata" },
     { name = "aus-shared" },
     { name = "httpx" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "pyyaml" },
     { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "aus-agent", editable = "services/agent" },
+    { name = "aus-bank", editable = "services/bank" },
+    { name = "aus-mockdata", editable = "tools/mockdata" },
     { name = "aus-shared", editable = "packages/shared" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "websockets", specifier = ">=13" },
 ]

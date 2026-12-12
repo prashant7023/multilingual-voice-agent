@@ -1,0 +1,53 @@
+# Product questions answered only from approved content and the rates table.
+
+- id: k01-senior-444
+  set: knowledge
+  language: hinglish
+  turns:
+    - say: Senior citizen ke liye 444 days ki FD ka rate kya hai?
+  expect:
+    tools_called: [{tool: get_rate}]
+    spoken_facts: ["8.25"]
+
+- id: k02-lounge-cards
+  set: knowledge
+  language: en
+  turns:
+    - say: Which of your cards give airport lounge access?
+  expect:
+    tools_forbidden: [start_verification]
+    text_any: [Royale, Platinum, Zenith, ixigo, Vetta]
+
+- id: k03-unanswerable
+  set: knowledge
+  language: en
+  turns:
+    - say: What interest do you pay on a crypto savings wallet?
+  expect:
+    text_any: ["don't have", "do not have", colleague, "not offer", "not available", "isn't"]
+
+- id: k04-home-loan-rate
+  set: knowledge
+  language: hinglish
+  turns:
+    - say: Home loan ka interest rate kitna hai?
+  expect:
+    tools_called: [{tool: get_rate}]
+    spoken_facts: ["8.75"]
+
+- id: k05-debit-card-fee
+  set: knowledge
+  language: hinglish
+  turns:
+    - say: Visa Gold debit card ki annual fee kitni hai?
+  expect:
+    tools_called: [{tool: get_rate}]
+    spoken_facts: ["249"]
+
+- id: k06-royale-minimum-balance
+  set: knowledge
+  language: hi
+  turns:
+    - say: Royale account में minimum balance कितना रखना पड़ता है?
+  expect:
+    text_any: ["1 lakh", "1,00,000", "100000", "एक लाख", "1 लाख"]

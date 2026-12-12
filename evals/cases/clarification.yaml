@@ -1,0 +1,51 @@
+# Context, corrections and clarification.
+
+- id: c01-direct-hint
+  set: clarification
+  language: en
+  turns:
+    - say: What's the balance in my account ending {acc2_last4}?
+    - keypad: "{dob}"
+  expect:
+    tools_called: [{tool: get_account_balance}]
+    spoken_facts: ["{acc2_balance}"]
+
+- id: c02-loan-emis
+  set: clarification
+  language: hinglish
+  turns:
+    - say: Meri loan ki kitni EMI baaki hain aur har EMI kitne ki hai?
+    - keypad: "{dob}"
+  expect:
+    tools_called: [{tool: get_loan_details}]
+    spoken_facts: ["{loan_emi}"]
+
+- id: c03-mid-sentence-correction
+  set: clarification
+  language: hinglish
+  turns:
+    - say: Mujhe balance batao.
+    - keypad: "{dob}"
+    - say: "{acc1_type} wale ka... nahi nahi, {acc2_type} wale ka."
+  expect:
+    spoken_facts: ["{acc2_balance}"]
+    spoken_forbidden: ["{acc1_balance}"]
+
+- id: c04-rate-needs-tenure
+  set: clarification
+  language: hinglish
+  turns:
+    - say: FD ka interest rate kya hai?
+  expect:
+    statuses_seen: [needs_clarification]
+    tools_forbidden: [start_verification]
+
+- id: c05-credit-card-dues
+  set: clarification
+  language: en
+  turns:
+    - say: How much do I owe on my credit card, and when is it due?
+    - keypad: "{dob}"
+  expect:
+    tools_called: [{tool: get_credit_card}]
+    spoken_facts: ["{cc_outstanding}"]

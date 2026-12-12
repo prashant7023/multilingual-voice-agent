@@ -66,7 +66,7 @@ def make_tool_handler(
         result = await bank.call_tool(
             state.call_id, spec.name, dict(params.arguments), state.evidence()
         )
-        state.facts_this_call.update(result.facts)
+        # Phase 5: feed result.facts and result.say to the pre-speech checks
         # Phase 4: on auth.passed switch the tool list to the verified stage
         await params.result_callback(result.model_dump(mode="json", exclude_none=True))
 

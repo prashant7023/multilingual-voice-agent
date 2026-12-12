@@ -1,11 +1,11 @@
-"""Per-call state shared by pipeline processors and tool handlers.
+"""Per-call state shared by pipeline processors, the text agent and tool handlers.
 
-Processors write what actually happened on the line (the caller's raw words, whether the
-read-back finished playing). Tool handlers read it to build TurnEvidence for the bank.
+Code writes what actually happened on the line (the caller's words, whether the read-back was
+delivered in full, a keypad press). Tool calls read it to build TurnEvidence for the bank.
 The LLM can neither read nor write this object.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from aus_shared.api import TurnEvidence
 from aus_shared.tools import ToolStage
@@ -15,14 +15,15 @@ from aus_shared.tools import ToolStage
 class TurnState:
     call_id: str
     stage: ToolStage = ToolStage.PUBLIC
+    auth_level: int = 0
     last_user_transcript: str | None = None
     detected_language: str | None = None
-    readback_in_progress: bool = False
-    readback_completed: bool = False
+    readback_text: str | None = None  # the server's read-back for the pending action
+    readback_completed: bool = False  # set only when that exact text was delivered
+    pending_id: str | None = None  # from prepare; attached to confirm by code, not the LLM
     last_keypad_digit: str | None = None
-    expecting_keypad: bool = False  # set while verification or a one-time code is expected
-    facts_this_call: set[str] = field(default_factory=set)  # grounding for pre-speech checks
-    successful_actions: list[str] = field(default_factory=list)
+    transfer_requested: bool = False
+    ended: bool = False
 
     def evidence(self) -> TurnEvidence:
         return TurnEvidence(

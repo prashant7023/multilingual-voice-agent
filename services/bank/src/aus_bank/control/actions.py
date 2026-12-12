@@ -100,6 +100,14 @@ async def prepare(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         if not matches:
             return ToolResult(status=ResultStatus.NOT_FOUND, data={"product": "card"})
         if len(matches) > 1:
+            # Only one card the action can apply to (say, the one blocked card for "unblock"):
+            # that is the one meant, so don't make the caller choose.
+            applicable = [
+                c for c in matches if check_state(action, CardKind(c.kind), c.row, channel) is None
+            ]
+            if len(applicable) == 1:
+                matches = applicable
+        if len(matches) > 1:
             return ToolResult(
                 status=ResultStatus.NEEDS_CLARIFICATION,
                 reason=ReasonCode.AMBIGUOUS,
@@ -161,17 +169,29 @@ async def prepare(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
 async def confirm(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     s = ctx.session
     try:
-        pending_id = uuid.UUID(str(args.get("pending_id", "")))
+        pending_id: uuid.UUID | None = uuid.UUID(str(args.get("pending_id", "")))
     except ValueError:
-        return ToolResult.refused(ResultStatus.DENIED, ReasonCode.PENDING_UNKNOWN)
+        pending_id = None
 
     async with ctx.db.acquire() as conn, conn.transaction():
-        p = await conn.fetchrow(
-            "SELECT * FROM control.pending_actions WHERE pending_id = $1 AND call_id = $2"
-            " FOR UPDATE",
-            pending_id,
-            s.call_id,
-        )
+        p = None
+        if pending_id:
+            p = await conn.fetchrow(
+                "SELECT * FROM control.pending_actions WHERE pending_id = $1 AND call_id = $2"
+                " FOR UPDATE",
+                pending_id,
+                s.call_id,
+            )
+        if p is None:
+            # A missing or mistyped ID means this call's latest pending action: it is bound to
+            # this call, and the read-back the caller heard was for it.
+            p = await conn.fetchrow(
+                "SELECT * FROM control.pending_actions WHERE call_id = $1 AND used_at IS NULL"
+                " ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+                s.call_id,
+            )
+        if p is not None:
+            pending_id = p["pending_id"]
         if p is None or p["cif_id"] != s.cif_id:
             return ToolResult.refused(ResultStatus.DENIED, ReasonCode.PENDING_UNKNOWN)
         if p["used_at"] is not None:  # idempotent: the same result again

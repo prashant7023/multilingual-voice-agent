@@ -1,6 +1,6 @@
 """Request bodies between the agent service and the bank service."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -47,6 +47,18 @@ class KeypadRequest(BaseModel):
 
     call_id: str
     digits: str = Field(pattern=r"^[0-9*#]{1,16}$")
+
+
+AgentEventType = Literal["guard.blocked", "secret.redacted", "language.set"]
+
+
+class AgentEventRequest(BaseModel):
+    """Safety events the agent records in the call's audit trail. Never carries raw text
+    that was blocked or redacted, only what kind of problem it was."""
+
+    call_id: str
+    type: AgentEventType
+    summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class KeypadResponse(BaseModel):

@@ -1,10 +1,12 @@
 """HTTP client for the bank service. The agent's only route to bank data."""
 
+import contextlib
 from typing import Any
 
 import httpx
 
 from aus_shared.api import (
+    AgentEventRequest,
     KeypadRequest,
     KeypadResponse,
     SessionEndRequest,
@@ -19,15 +21,29 @@ from aus_shared.tools import ToolName
 
 
 class BankClient:
-    def __init__(self, base_url: str, token: str, timeout: float = 3.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        timeout: float = 3.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        """`transport` lets tests and the text chat run the bank app in-process."""
         self._http = httpx.AsyncClient(
             base_url=base_url,
             headers={"Authorization": f"Bearer {token}"},
             timeout=timeout,
+            transport=transport,
         )
 
     async def aclose(self) -> None:
         await self._http.aclose()
+
+    async def event(self, call_id: str, type: str, summary: dict[str, Any]) -> None:
+        """Best effort: a failed audit post must never break the call."""
+        body = AgentEventRequest(call_id=call_id, type=type, summary=summary)
+        with contextlib.suppress(httpx.HTTPError):
+            await self._http.post("/session/event", json=body.model_dump(mode="json"))
 
     async def start_session(
         self, call_id: str, caller_number: str | None, channel: CallChannel

@@ -1,17 +1,28 @@
 [project]
 name = "aus-evals"
 version = "0.1.0"
-description = "AU Saathi benchmark: cases, runners, Plivo simulator, scoring, reports"
+description = "AU Saathi benchmark: cases, runners, Plivo simulator, scoring, reports; and the text chat"
 requires-python = ">=3.12"
 dependencies = [
     "aus-shared",
+    "aus-agent",
+    "aus-bank",
+    "aus-mockdata",
     "pyyaml>=6.0",
     "httpx>=0.28",
     "websockets>=13",
+    "psycopg[binary]>=3.2",
 ]
 
 [tool.uv.sources]
 aus-shared = { workspace = true }
+aus-agent = { workspace = true }
+aus-bank = { workspace = true }
+aus-mockdata = { workspace = true }
+
+[project.scripts]
+aus-chat = "aus_evals.chat:main"
+aus-eval = "aus_evals.runners.text:main"
 
 [build-system]
 requires = ["hatchling"]
