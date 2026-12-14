@@ -1,13 +1,28 @@
-import { Mic, MicOff, PhoneCall, PhoneOff } from "lucide-react";
+import { Grid3x3, Mic, MicOff, PhoneCall, PhoneOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tryApi, type CallTicket, type DemoCustomer, type InteractionDetail, type LiveItem, type Sms } from "../api";
 import { BrowserLine, type LineState } from "../call/line";
 import { apply, CallView } from "../components/CallView";
-import { Empty, ErrorLine, Panel } from "../components/ui";
+import { ErrorLine, Panel } from "../components/ui";
+import { VoiceOrb, type OrbState } from "../components/VoiceOrb";
+import { SiteBar } from "../site/SiteBar";
 
 type Phase = "idle" | "starting" | LineState;
 
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+const KEYS: [string, string][] = [
+  ["1", ""],
+  ["2", "ABC"],
+  ["3", "DEF"],
+  ["4", "GHI"],
+  ["5", "JKL"],
+  ["6", "MNO"],
+  ["7", "PQRS"],
+  ["8", "TUV"],
+  ["9", "WXYZ"],
+  ["*", ""],
+  ["0", "+"],
+  ["#", ""],
+];
 
 const TRY_CUSTOMER = [
   "What is my account balance?",
@@ -19,7 +34,14 @@ const TRY_CUSTOMER = [
 const TRY_STRANGER = [
   "Savings account kholne ke liye kya documents chahiye?",
   "What is the one-year FD rate?",
-  "मेरा balance बताइए (the agent should refuse: it does not know you)",
+  "मेरा balance बताइए (it should refuse: it does not know you)",
+];
+
+const UNDER_THE_HOOD = [
+  ["Conversation", "What you said and what the agent said, as the bank stored it, with digits masked."],
+  ["Verification", "From recognised by number (L1) to verified on the keypad (L2) and the one-time code (L3)."],
+  ["Control decisions", "Every tool the agent asks for, and whether the bank allowed it, refused it or asked for a check."],
+  ["Time to reply", "From the end of your sentence to the agent's first sound."],
 ];
 
 const dobText = (iso: string) =>
@@ -27,9 +49,16 @@ const dobText = (iso: string) =>
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s % 60)).padStart(2, "0")}`;
 
+/** `#/try?c=CIF0000002&go=1` from the home page: who to call as, and whether to start now. */
+function fromHash(): { who: string | null; go: boolean } {
+  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  return { who: q.get("c"), go: q.get("go") === "1" };
+}
+
 export function TryCall() {
+  const asked = useRef(fromHash());
   const [customers, setCustomers] = useState<DemoCustomer[]>([]);
-  const [who, setWho] = useState<string>("CIF0000001");
+  const [who, setWho] = useState<string>(asked.current.who ?? "CIF0000001");
   const [fresh, setFresh] = useState(true);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +70,9 @@ export function TryCall() {
   const [muted, setMuted] = useState(false);
   const [level, setLevel] = useState(0);
   const [agentTalking, setAgentTalking] = useState(false);
+  const [keypad, setKeypad] = useState(true);
+  const [opened, setOpened] = useState(false);
+  const openedRef = useRef(false);
   const line = useRef<BrowserLine | null>(null);
   const early = useRef<LiveItem[]>([]);
   const loading = useRef(false);
@@ -51,7 +83,7 @@ export function TryCall() {
     tryApi
       .customers()
       .then(setCustomers)
-      .catch((e) => setError(`Could not load the demo customers (${(e as Error).message}).`));
+      .catch((e) => setError(`Could not load the test customers (${(e as Error).message}).`));
   }, []);
 
   // Hang up if the page is closed or left mid-call.
@@ -124,153 +156,224 @@ export function TryCall() {
     return () => window.clearInterval(id);
   }, [phase, ticket]);
 
-  async function start() {
-    setError(null);
-    setEndNote(null);
-    setDetail(null);
-    setSms([]);
-    early.current = [];
-    if (!window.isSecureContext || !navigator.mediaDevices) {
-      setError("The microphone needs a secure (https) page. Open this page over https.");
-      return;
-    }
-    setPhase("starting");
-    let tk: CallTicket;
-    try {
-      tk = await tryApi.call(who === "none" ? null : who, fresh);
-    } catch (e) {
-      setError((e as Error).message);
-      setPhase("idle");
-      return;
-    }
-    const l = new BrowserLine(tk.call_id, tk.token, {
-      onState: (s, reason) => {
-        setPhase(s);
-        if (s === "ended") {
-          setEndNote(reason ?? "The call has ended.");
-          setLevel(0);
-          setAgentTalking(false);
-          line.current = null;
-        }
-      },
-      onLevel: (mic, talking) => {
-        setLevel(mic);
-        setAgentTalking(talking);
-      },
-    });
-    line.current = l;
-    setTicket(tk);
-    setMuted(false);
-    try {
-      await l.start();
-    } catch (e) {
-      const name = (e as DOMException).name;
-      setError(
-        name === "NotAllowedError"
-          ? "The browser blocked the microphone. Allow it for this page and start again."
-          : `Could not start the call (${(e as Error).message}).`,
-      );
-      l.hangUp();
-    }
-  }
+  const start = useCallback(
+    async (as: string) => {
+      setError(null);
+      setEndNote(null);
+      setDetail(null);
+      setSms([]);
+      early.current = [];
+      if (!window.isSecureContext || !navigator.mediaDevices) {
+        setError("The microphone needs a secure (https) page. Open this page over https.");
+        return;
+      }
+      setPhase("starting");
+      let tk: CallTicket;
+      try {
+        tk = await tryApi.call(as === "none" ? null : as, fresh);
+      } catch (e) {
+        setError((e as Error).message);
+        setPhase("idle");
+        return;
+      }
+      const l = new BrowserLine(tk.call_id, tk.token, {
+        onState: (s, reason) => {
+          setPhase(s);
+          if (s === "open") {
+            openedRef.current = true;
+            setOpened(true);
+          }
+          if (s === "ended" && !openedRef.current) {
+            // It never reached the agent: free the customer, and stop waiting for a record.
+            tryApi.cancel(tk).catch(() => undefined);
+            setTicket(null);
+          }
+          if (s === "ended") {
+            setEndNote(reason ?? null);
+            setLevel(0);
+            setAgentTalking(false);
+            line.current = null;
+          }
+        },
+        onLevel: (mic, talking) => {
+          setLevel(mic);
+          setAgentTalking(talking);
+        },
+      });
+      line.current = l;
+      setTicket(tk);
+      setMuted(false);
+      setOpened(false);
+      openedRef.current = false;
+      try {
+        await l.start();
+      } catch (e) {
+        const name = (e as DOMException).name;
+        setError(
+          name === "NotAllowedError"
+            ? "The browser blocked the microphone. Allow it for this page and start again."
+            : `Could not start the call (${(e as Error).message}).`,
+        );
+        l.hangUp();
+      }
+    },
+    [fresh],
+  );
+
+  // Arrived from the home page's "Start a call": start at once if the browser allows audio.
+  useEffect(() => {
+    const { who: w, go } = asked.current;
+    if (!go || !customers.length) return;
+    asked.current = { who: w, go: false };
+    history.replaceState(null, "", "#/try"); // a reload does not start another call
+    const active = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive;
+    if (active !== false) start(w ?? who);
+  }, [customers, start, who]);
 
   const person = customers.find((c) => c.id === who) ?? null;
   const inCall = phase === "connecting" || phase === "open";
   const ideas = person ? TRY_CUSTOMER : TRY_STRANGER;
+  const orbState: OrbState =
+    phase === "open"
+      ? agentTalking
+        ? "talking"
+        : muted
+          ? "muted"
+          : "listening"
+      : phase === "starting" || phase === "connecting"
+        ? "connecting"
+        : "idle";
+  const failed = phase === "ended" && !opened;
+  const title =
+    phase === "starting" || phase === "connecting"
+      ? "Connecting…"
+      : phase === "open"
+        ? agentTalking
+          ? "AU Saathi is speaking"
+          : muted
+            ? "You are muted"
+            : "Listening"
+        : failed
+          ? "The call did not start"
+          : phase === "ended"
+            ? "Call ended"
+            : "Ready when you are";
+  const sub =
+    phase === "open"
+      ? `${clock(left)} left`
+      : failed
+        ? (endNote ?? "Nothing was said or recorded.")
+        : phase === "ended"
+          ? (endNote ?? "The call has ended. Its record stays on the right.")
+        : inCall
+          ? "Allow the microphone if the browser asks."
+          : "Pick who is calling, then start. Headphones keep the agent from hearing itself.";
 
   return (
-    <div className="try">
-      <header className="try-top">
-        <span className="brand-name">AU Saathi</span>
-        <span className="tag outline">Simulated bank. Synthetic customers only</span>
-      </header>
-
+    <div className="site">
+      <SiteBar here="try" />
       <main className="try-main">
-        <section className="try-side" aria-label="Your call">
-          <div>
-            <h1>Call the bank's voice agent</h1>
-            <p className="lede">
-              The same line a phone call uses, in your browser. Speak English, Hindi or a mix of both, and watch every
-              check the bank makes beside the conversation.
-            </p>
-          </div>
-
-          {!inCall && (
-            <>
-              <fieldset className="who-pick">
-                <legend>Call as</legend>
-                {customers.map((c) => (
-                  <label key={c.id} className={who === c.id ? "who-card on" : "who-card"}>
-                    <input type="radio" name="who" value={c.id} checked={who === c.id} onChange={() => setWho(c.id)} />
-                    <span className="who-name">{c.name}</span>
-                    <span className="who-meta num">Calling from {c.phone}</span>
-                  </label>
-                ))}
-                <label className={who === "none" ? "who-card on" : "who-card"}>
-                  <input type="radio" name="who" value="none" checked={who === "none"} onChange={() => setWho("none")} />
-                  <span className="who-name">Someone the bank does not know</span>
-                  <span className="who-meta">Products, rates and opening an account</span>
-                </label>
-              </fieldset>
-              {who !== "none" && (
-                <label className="check">
-                  <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
-                  Start with this customer's cards and settings as loaded
-                </label>
-              )}
-              <button className="btn primary call-btn" onClick={start} disabled={phase === "starting" || !customers.length}>
-                <PhoneCall size={18} aria-hidden />
-                {phase === "starting" ? "Connecting…" : endNote ? "Call again" : "Start the call"}
+        <aside className="call-col" aria-label="Your call">
+          <section className="call-card" aria-live="polite">
+            <div className="orb-stage">
+              <VoiceOrb size={168} state={orbState} level={level} />
+              {/* The orb's centre: starts the call, then mutes and unmutes it. */}
+              <button
+                className="orb-mic"
+                aria-label={phase === "open" ? (muted ? "Unmute" : "Mute") : "Start the call"}
+                aria-pressed={phase === "open" ? muted : undefined}
+                disabled={phase === "starting" || phase === "connecting" || (!inCall && !customers.length)}
+                onClick={() => {
+                  if (phase === "open") {
+                    line.current?.setMuted(!muted);
+                    setMuted(!muted);
+                  } else if (!inCall) {
+                    start(who);
+                  }
+                }}
+              >
+                {phase === "open" && muted ? <MicOff size={24} aria-hidden /> : <Mic size={24} aria-hidden />}
               </button>
-              <p className="muted small-print">
-                Your browser will ask for the microphone. Headphones keep the agent from hearing itself. A call ends
-                after 5 minutes.
-              </p>
-            </>
-          )}
-
-          <ErrorLine error={error} />
-          {endNote && !inCall && <p className="notice">{endNote}</p>}
-
-          {inCall && (
-            <div className="line-box" aria-live="polite">
-              <div className="line-status">
-                <span className={phase === "open" ? "dot live" : "dot"} aria-hidden />
-                <strong>
-                  {phase === "connecting" ? "Connecting…" : agentTalking ? "AU Saathi is speaking" : muted ? "You are muted" : "Listening"}
-                </strong>
-                {phase === "open" && <span className="line-clock num">{clock(left)} left</span>}
-              </div>
-              <div className="meter" aria-hidden>
-                <span style={{ width: `${Math.round((muted ? 0 : level) * 100)}%` }} />
-              </div>
-              <div className="line-actions">
+            </div>
+            <p className="call-title">{title}</p>
+            <p className={phase === "open" ? "call-sub num" : "call-sub"}>{sub}</p>
+            {inCall ? (
+              <div className="call-actions">
                 <button
-                  className="btn"
+                  className="round"
                   aria-pressed={muted}
+                  aria-label={muted ? "Unmute" : "Mute"}
                   onClick={() => {
                     line.current?.setMuted(!muted);
                     setMuted(!muted);
                   }}
                 >
-                  {muted ? <MicOff size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
-                  {muted ? "Unmute" : "Mute"}
+                  {muted ? <MicOff size={20} aria-hidden /> : <Mic size={20} aria-hidden />}
                 </button>
-                <button className="btn danger" onClick={() => line.current?.hangUp()}>
-                  <PhoneOff size={16} aria-hidden />
-                  Hang up
+                <button className="round" aria-pressed={keypad} aria-label="Keypad" onClick={() => setKeypad((k) => !k)}>
+                  <Grid3x3 size={20} aria-hidden />
+                </button>
+                <button className="round end" aria-label="Hang up" onClick={() => line.current?.hangUp()}>
+                  <PhoneOff size={20} aria-hidden />
                 </button>
               </div>
-            </div>
+            ) : (
+              <button className="btn primary big wide" onClick={() => start(who)} disabled={phase === "starting" || !customers.length}>
+                <PhoneCall size={18} aria-hidden />
+                {phase === "ended" && opened ? "Call again" : "Start the call"}
+              </button>
+            )}
+            {inCall && keypad && (
+              <>
+                <div className="keypad" role="group" aria-label="Keypad">
+                  {KEYS.map(([k, letters]) => (
+                    <button key={k} className="key" aria-label={k} onClick={() => line.current?.press(k)} disabled={phase !== "open"}>
+                      <span className="key-digit">{k}</span>
+                      <span className="key-letters" aria-hidden>
+                        {letters}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className="keypad-note">Keypad digits go to the bank only, never to the AI.</p>
+              </>
+            )}
+            <ErrorLine error={error} />
+          </section>
+
+          {!inCall && (
+            <Panel title="Call as">
+              <div className="pick" role="radiogroup" aria-label="Call as">
+                {customers.map((c) => (
+                  <label key={c.id} className={who === c.id ? "pick-row on" : "pick-row"}>
+                    <input type="radio" name="who" checked={who === c.id} onChange={() => setWho(c.id)} />
+                    <span className="pick-name">{c.name}</span>
+                    <span className="pick-meta num">{c.phone}</span>
+                  </label>
+                ))}
+                <label className={who === "none" ? "pick-row on" : "pick-row"}>
+                  <input type="radio" name="who" checked={who === "none"} onChange={() => setWho("none")} />
+                  <span className="pick-name">Someone the bank does not know</span>
+                  <span className="pick-meta">New customer</span>
+                </label>
+              </div>
+              {who !== "none" && (
+                <label className="check">
+                  <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
+                  Start from this customer's data as loaded
+                </label>
+              )}
+            </Panel>
           )}
 
           {person && (
-            <Panel title={`To verify as ${person.first_name}`}>
+            <Panel title={`Test details for ${person.first_name}`}>
               <dl className="verify-list">
                 <div>
                   <dt>Date of birth</dt>
                   <dd>
-                    {dobText(person.dob)} <kbd className="num">{person.dob_keypad}#</kbd>
+                    <span>{dobText(person.dob)}</span>
+                    <kbd className="num">{person.dob_keypad}#</kbd>
                   </dd>
                 </div>
                 {person.debit_last4 && (
@@ -282,24 +385,14 @@ export function TryCall() {
                   </div>
                 )}
               </dl>
-              <p className="muted small-print">Type them on the keypad when asked. Digits go to the bank, never to the agent or the transcript.</p>
+              <p className="muted small-print">Type one on the keypad when asked. The digits go to the bank, never to the agent or the transcript.</p>
             </Panel>
-          )}
-
-          {inCall && (
-            <div className="keypad" role="group" aria-label="Keypad">
-              {KEYS.map((k) => (
-                <button key={k} className="key num" onClick={() => line.current?.press(k)} disabled={phase !== "open"}>
-                  {k}
-                </button>
-              ))}
-            </div>
           )}
 
           {person && ticket && (
             <Panel title={`Messages on ${person.first_name}'s phone`}>
               {sms.length === 0 ? (
-                <p className="muted small-print">One-time codes and card alerts appear here.</p>
+                <p className="muted small-print">One-time codes and card alerts arrive here.</p>
               ) : (
                 <ul className="sms-list">
                   {sms.map((m, i) => (
@@ -317,17 +410,26 @@ export function TryCall() {
               ))}
             </ul>
           </Panel>
-        </section>
+        </aside>
 
         <section className="try-view" aria-label="What the bank sees">
           {detail ? (
             <CallView detail={detail} isLive={inCall} compact />
           ) : (
-            <section className="panel">
-              <Empty title={inCall ? "Connecting the call…" : "Your call appears here"}>
-                The transcript, the caller's verification level, every decision the bank's control layer makes before
-                the agent may speak or act, and how long each reply took.
-              </Empty>
+            <section className="panel hood">
+              <h2 className="display-3">{inCall ? "Connecting the call…" : "Under the hood"}</h2>
+              <p className="muted">Your call appears here as it happens, exactly as the bank records it.</p>
+              <ol className="hood-list">
+                {UNDER_THE_HOOD.map(([t, d], i) => (
+                  <li key={t}>
+                    <span className="step-no num">{String(i + 1).padStart(2, "0")}</span>
+                    <div>
+                      <strong>{t}</strong>
+                      <p className="muted">{d}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </section>
           )}
         </section>

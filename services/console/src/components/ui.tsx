@@ -16,9 +16,10 @@ export function Panel(props: { title: ReactNode; actions?: ReactNode; flush?: bo
   );
 }
 
-export function Empty(props: { title: string; children?: ReactNode }) {
+export function Empty(props: { title: string; art?: ReactNode; children?: ReactNode }) {
   return (
     <div className="empty">
+      {props.art}
       <strong>{props.title}</strong>
       {props.children}
     </div>

@@ -8,7 +8,9 @@ import { Analytics } from "./pages/Analytics";
 import { DemoControls } from "./pages/DemoControls";
 import { Interactions } from "./pages/Interactions";
 import { LiveCall } from "./pages/LiveCall";
+import { Home } from "./pages/Home";
 import { TryCall } from "./pages/TryCall";
+import { VoiceOrb } from "./components/VoiceOrb";
 
 type Route = { page: "live" | "desk" | "calls" | "analytics" | "demo"; id: string | null };
 
@@ -28,9 +30,22 @@ function useRoute(): Route {
   return route;
 }
 
+/** The hash, kept in state so a link from one area to another re-renders the app. */
+function useHash(): string {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const on = () => setHash(location.hash);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return hash;
+}
+
 export function App() {
-  // The public demo page: no console password, no console around it.
-  if (location.hash.startsWith("#/try")) return <TryCall />;
+  // Public pages (no console password): the home page and the browser call.
+  const area = useHash().replace(/^#\/?/, "").split(/[/?]/)[0];
+  if (area === "" || area === "home") return <Home />;
+  if (area === "try") return <TryCall />;
   return <Console />;
 }
 
@@ -87,10 +102,13 @@ function Shell() {
       </header>
 
       <nav id="rail" className={menu ? "rail open" : "rail"} aria-label="Console">
-        <div className="brand">
-          <span className="brand-name">AU Saathi console</span>
-          <span className="brand-sub">Operations view</span>
-        </div>
+        <a className="brand" href="#/">
+          <VoiceOrb size={32} />
+          <span className="brand-text">
+            <span className="brand-name">AU Saathi</span>
+            <span className="brand-sub">Bank team console</span>
+          </span>
+        </a>
         <div className="nav">
           {NAV.map(({ page, label, icon: Icon }) => (
             <a key={page} href={`#/${page}`} aria-current={route.page === page ? "page" : undefined}>
@@ -135,24 +153,24 @@ function Login({ onDone }: { onDone: () => void }) {
   };
   return (
     <div className="login">
-      <div className="login-side">
-        <span className="simulated">Simulated data</span>
-        <h1>AU Saathi operations console</h1>
-        <p>
-          Watch a call as it happens: what the caller says, every check the bank makes, each transfer and its context. All
-          customers are synthetic.
-        </p>
-      </div>
+      <a className="wordmark" href="#/">
+        <VoiceOrb size={24} />
+        AU Saathi
+      </a>
       <form className="login-form" onSubmit={submit}>
-        <h2>Sign in</h2>
+        <h1>Bank team console</h1>
+        <p className="muted">Watch calls as they happen, take handoffs and check the audit chain. All customers are synthetic.</p>
         <label className="field">
           Console password
           <input className="input" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {error && <p className="error-line" role="alert">{error}</p>}
-        <button className="btn primary" type="submit" disabled={!password}>
+        <button className="btn primary big" type="submit" disabled={!password}>
           Open the console
         </button>
+        <a className="site-link" href="#/">
+          Back to the home page
+        </a>
       </form>
     </div>
   );

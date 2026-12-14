@@ -210,6 +210,8 @@ export const tryApi = {
       `/try/call/${ticket.call_id}${t(ticket)}`,
     ),
   sms: (ticket: CallTicket) => request<Sms[]>(`/try/sms/${ticket.call_id}${t(ticket)}`),
+  /** The call never reached the agent: free the customer at once. */
+  cancel: (ticket: CallTicket) => request<void>(`/try/call/${ticket.call_id}/cancel${t(ticket)}`, { method: "POST" }),
   /** The live feed of this one call. Returns an unsubscribe function. */
   feed(ticket: CallTicket, onItem: (item: LiveItem) => void): () => void {
     const source = new EventSource(`/try/live/${ticket.call_id}${t(ticket)}`);

@@ -76,12 +76,24 @@ class WebCallDesk:
         return t
 
     def claim(self, call_id: str, token: str) -> bool:
-        """Once only, within CLAIM_WITHIN of issue."""
+        """Once only, within CLAIM_WITHIN of issue, and not after a cancel."""
         t = self.get(call_id, token)
         now = time.monotonic()
-        if t is None or t.claimed is not None or now - t.created > CLAIM_WITHIN:
+        if t is None or t.claimed is not None or t.ended is not None:
+            return False
+        if now - t.created > CLAIM_WITHIN:
             return False
         t.claimed = now
+        return True
+
+    def cancel(self, call_id: str, token: str) -> bool:
+        """The page gave up before the agent claimed the ticket (no microphone, no socket):
+        free its place now rather than after CLAIM_WITHIN. A claimed call ends with its
+        session instead."""
+        t = self.get(call_id, token)
+        if t is None or t.claimed is not None or t.ended is not None:
+            return False
+        t.ended = time.monotonic()
         return True
 
     def claimed(self, call_id: str) -> Ticket | None:

@@ -58,6 +58,23 @@ def test_an_unclaimed_ticket_expires(monkeypatch):
     assert desk.live_count() == 0  # no longer holds one of the two places
 
 
+def test_a_cancelled_ticket_frees_the_customer_at_once():
+    desk = WebCallDesk()
+    t = desk.issue("CIF0000002", "1.1.1.1")
+    assert not desk.cancel(t.call_id, "wrong-secret")
+    assert desk.cancel(t.call_id, t.token)
+    assert not desk.claim(t.call_id, t.token)  # a cancelled ticket cannot be used
+    assert desk.issue("CIF0000002", "1.1.1.1")  # the same customer is free again
+
+
+def test_a_claimed_call_cannot_be_cancelled():
+    desk = WebCallDesk()
+    t = desk.issue("CIF0000002", "1.1.1.1")
+    assert desk.claim(t.call_id, t.token)
+    assert not desk.cancel(t.call_id, t.token)
+    assert desk.live_count() == 1
+
+
 def test_a_claimed_call_frees_its_place_after_the_time_limit(monkeypatch):
     desk = WebCallDesk()
     t = desk.issue(None, "1.1.1.1")
@@ -120,3 +137,15 @@ def test_page_says_why_when_the_line_is_busy(page):
     r = client.post("/try/call", json={"customer": None})
     assert r.status_code == 429
     assert "in progress" in r.json()["detail"]
+
+
+def test_page_cancel_frees_the_place(page):
+    client, _ = page
+    new_call = {"customer": None}
+    calls = [client.post("/try/call", json=new_call).json() for _ in range(web_calls.MAX_LIVE)]
+    assert client.post("/try/call", json={"customer": None}).status_code == 429
+    first = calls[0]
+    path = f"/try/call/{first['call_id']}/cancel"
+    assert client.post(path, params={"t": "x" * 16}).status_code == 404
+    assert client.post(path, params={"t": first["token"]}).status_code == 204
+    assert client.post("/try/call", json={"customer": None}).status_code == 200
