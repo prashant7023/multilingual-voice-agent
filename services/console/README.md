@@ -22,7 +22,7 @@ With `CONSOLE_PASSWORD` set, the app shows a sign-in page; without it, it only a
 | Agent desk | Transfers with the summary, verification, actions already done, last lines before the transfer; Accept and Mark resolved |
 | Calls | Filterable list; each call's record, transcript, numbered decision trail and **Verify audit chain** |
 | Analytics | Tiles (calls, resolved, kept with the agent, reply times) and panels for outcomes, verification, card actions, transfers, languages, refusals and checks, speed. Unresolved needs and friction say "not measured yet" |
-| Demo controls | Link a phone to a demo customer, simulated SMS inbox, fault injection, how to reset the data |
+| Demo controls | Link a phone to a demo customer, simulated SMS inbox, fault injection, one-click reset of the demo customers |
 
 ## Notes
 
@@ -48,8 +48,12 @@ Served by the bank service. During `poe phone` or `poe voice`: http://127.0.0.1:
 | `GET/POST /demo/bindings`, `POST /demo/bindings/remove` | Link a phone to a demo customer |
 | `GET /demo/sms?cif_id=` | Simulated SMS inbox |
 | `POST/DELETE /demo/faults` | Fault injection |
+| `GET /demo/reset` | How CIF0000001 to CIF0000003 differ from the loaded data: card state, locks, open read-backs, SMS, remembered language, armed fault, live calls |
+| `POST /demo/reset` `{unlink_phones, force}` | Puts them back. Refused with 409 while a call on one of them is in progress, unless `force` |
 
-Not built yet: data reset from the console (`/demo/reset` still says to run `poe data-load`), unresolved-needs and friction panels (need the post-call worker).
+The reset restores card state from `bank.card_baseline`, which `poe data-load` writes. After migration 0007 on a database that was already loaded, run `uv run poe data-baseline` once (it changes nothing else).
+
+Not built yet: unresolved-needs and friction panels (need the post-call worker).
 
 ## First tasks
 

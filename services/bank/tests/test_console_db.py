@@ -135,3 +135,72 @@ def test_console_needs_the_password_when_one_is_set(client, monkeypatch):
         client.cookies.clear()
         if saved:
             client.headers["x-console-password"] = saved
+
+
+C3 = next(c for c in generate().customers if c.cif_id == "CIF0000003")
+
+
+def _admin(sql: str, *args) -> list[tuple]:
+    import psycopg
+
+    dsn = settings.database_admin_url.get_secret_value()
+    with psycopg.connect(dsn, sslmode="require", autocommit=True) as conn:
+        cur = conn.execute(sql, args)
+        return cur.fetchall() if cur.description else []
+
+
+@needs_db
+def test_demo_reset_puts_the_demo_customers_back(client):
+    from aus_bank import faults
+    from aus_bank.sms_inbox import inbox
+
+    d = C3.debit_card
+    _admin("UPDATE bank.debit_cards SET status = 'temp_blocked', ecom_on = %s WHERE cif_id = %s",
+           not d.ecom_on, C3.cif_id)  # fmt: skip
+    _admin("UPDATE bank.credit_cards SET status = 'perm_blocked' WHERE cif_id = %s", C3.cif_id)
+    _admin("UPDATE bank.customers SET preferred_language = 'hinglish' WHERE cif_id = %s",
+           C3.cif_id)  # fmt: skip
+    _admin("INSERT INTO control.verification_locks VALUES (%s, now() + interval '30 minutes')"
+           " ON CONFLICT (cif_id) DO UPDATE SET locked_until = excluded.locked_until",
+           C3.cif_id)  # fmt: skip
+    inbox.send(C3.cif_id, "test code message", ttl_seconds=300)
+    client.post("/demo/faults", json={"mode": "error", "count": 2})
+
+    seen = client.get("/demo/reset").json()
+    assert not seen["clean"] and seen["baseline_cards"] > 0
+    mine = {c["kind"]: c for c in seen["cards"] if c["cif_id"] == C3.cif_id}
+    assert {ch["field"] for ch in mine["debit"]["changes"]} == {"status", "ecom_on"}
+    assert mine["debit"]["changes"][0] == {"field": "status", "now": "temp_blocked",
+                                           "was": "active"}  # fmt: skip
+    blocked = {"field": "status", "now": "perm_blocked", "was": "active"}
+    assert mine["credit"]["changes"] == [blocked]
+    assert seen["locks"] >= 1 and seen["languages"] >= 1 and seen["codes"] >= 1 and seen["fault"]
+
+    r = client.post("/demo/reset", json={"force": True})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["state"]["clean"], body["state"]
+    assert body["phones_unlinked"] is False
+    debit = _admin("SELECT status, ecom_on, pos_on, atm_on FROM bank.debit_cards"
+                   " WHERE cif_id = %s", C3.cif_id)  # fmt: skip
+    assert debit == [("active", d.ecom_on, d.pos_on, d.atm_on)]
+    assert _admin("SELECT status FROM bank.credit_cards WHERE cif_id = %s", C3.cif_id) == [
+        ("active",)
+    ]
+    assert not _admin("SELECT 1 FROM control.verification_locks WHERE cif_id = %s", C3.cif_id)
+    assert not any(m.cif_id == C3.cif_id for m in inbox.for_customer())
+    assert faults.current_fault().mode is faults.FaultMode.NONE
+
+
+@needs_db
+def test_demo_reset_waits_for_a_live_call_unless_forced(client):
+    call_id = f"test-reset-{uuid.uuid4().hex[:10]}"
+    start = {"call_id": call_id, "caller_number": C3.mobile, "channel": "eval_text"}
+    r = client.post("/session/start", json=start)
+    assert r.status_code == 200, r.text
+    try:
+        r = client.post("/demo/reset", json={})
+        assert r.status_code == 409 and "in progress" in r.json()["detail"]
+        assert client.get("/demo/reset").json()["live_calls"] >= 1
+    finally:
+        client.post("/session/end", json={"call_id": call_id, "disposition": "abandoned"})

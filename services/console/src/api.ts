@@ -3,6 +3,22 @@
 
 export class AuthRequired extends Error {}
 
+export type CardChange = { field: "status" | "ecom_on" | "pos_on" | "atm_on"; now: string | boolean; was: string | boolean };
+export type ResetState = {
+  customers: string[];
+  cards: { cif_id: string; first_name: string; kind: "debit" | "credit"; last4: string; changes: CardChange[] }[];
+  locks: number;
+  readbacks: number;
+  messages: number;
+  codes: number;
+  languages: number;
+  phones: number;
+  live_calls: number;
+  baseline_cards: number;
+  fault: boolean;
+  clean: boolean;
+};
+
 export type Traffic = "real" | "eval" | "all";
 
 export interface Interaction {
@@ -149,6 +165,12 @@ export const api = {
   setFault: (body: { mode: string; tool: string | null; count: number; delay_seconds: number }) =>
     request<unknown>("/demo/faults", { method: "POST", body: JSON.stringify(body) }),
   clearFault: () => request<unknown>("/demo/faults", { method: "DELETE" }),
+  resetState: () => request<ResetState>("/demo/reset"),
+  reset: (body: { unlink_phones: boolean; force: boolean }) =>
+    request<{ undone: ResetState; state: ResetState; phones_unlinked: boolean }>("/demo/reset", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
 
 // --- live feed ---------------------------------------------------------------------------

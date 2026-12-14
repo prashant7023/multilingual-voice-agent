@@ -22,7 +22,7 @@ TRUNCATE
     control.notifications, control.handoffs, control.callbacks,
     control.verification_locks, control.sessions,
     bank.transactions, bank.credit_cards, bank.debit_cards, bank.loans,
-    bank.fixed_deposits, bank.accounts, bank.customers
+    bank.fixed_deposits, bank.accounts, bank.customers, bank.card_baseline
 RESTART IDENTITY
 """
 
@@ -119,14 +119,45 @@ LOAD_ORDER = ("customers", "accounts", "fixed_deposits", "loans", "debit_cards",
               "transactions")  # fmt: skip
 
 
-async def load(path: Path | None = None, admin_dsn: str | None = None) -> LoadReport:
-    settings = get_settings()
-    dsn = admin_dsn or settings.database_admin_url.get_secret_value()
+def baseline_rows(rows: dict[str, list[tuple]]) -> list[tuple]:
+    """Card state as the workbook has it: what the console's demo reset restores."""
+    debit = [(r[0], "debit", r[5], r[6], r[7], r[8]) for r in rows["debit_cards"]]
+    credit = [(r[0], "credit", r[8], None, None, None) for r in rows["credit_cards"]]
+    return debit + credit
+
+
+async def write_baseline(conn: asyncpg.Connection, rows: dict[str, list[tuple]]) -> int:
+    records = baseline_rows(rows)
+    await conn.execute("TRUNCATE bank.card_baseline")
+    await conn.copy_records_to_table(
+        "card_baseline", schema_name="bank", records=records,
+        columns=("card_id", "card_kind", "status", "ecom_on", "pos_on", "atm_on"),
+    )  # fmt: skip
+    return len(records)
+
+
+async def _admin(admin_dsn: str | None) -> asyncpg.Connection:
+    dsn = admin_dsn or get_settings().database_admin_url.get_secret_value()
     if not dsn:
         raise RuntimeError("DATABASE_ADMIN_URL is not set in .env")
-    rows = build_rows(path, PiiKeys.from_settings(settings))
+    return await asyncpg.connect(dsn, **connect_kwargs(dsn))
 
-    conn = await asyncpg.connect(dsn, **connect_kwargs(dsn))
+
+async def refresh_baseline(path: Path | None = None, admin_dsn: str | None = None) -> int:
+    """Rewrite only the reset baseline from the workbook. Leaves bank data, phone links
+    and control state alone."""
+    rows = build_rows(path, PiiKeys.from_settings(get_settings()))
+    conn = await _admin(admin_dsn)
+    try:
+        async with conn.transaction():
+            return await write_baseline(conn, rows)
+    finally:
+        await conn.close()
+
+
+async def load(path: Path | None = None, admin_dsn: str | None = None) -> LoadReport:
+    rows = build_rows(path, PiiKeys.from_settings(get_settings()))
+    conn = await _admin(admin_dsn)
     try:
         async with conn.transaction():
             await conn.execute(RESET_SQL)
@@ -134,6 +165,7 @@ async def load(path: Path | None = None, admin_dsn: str | None = None) -> LoadRe
                 await conn.copy_records_to_table(
                     table, schema_name="bank", records=rows[table], columns=COLUMNS[table]
                 )
+            await write_baseline(conn, rows)
         counts = {t: await conn.fetchval(f"SELECT count(*) FROM bank.{t}") for t in LOAD_ORDER}
     finally:
         await conn.close()

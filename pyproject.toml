@@ -52,6 +52,7 @@ db-current = { cmd = "alembic -c services/bank/alembic.ini current", help = "Sho
 db-new = { cmd = "alembic -c services/bank/alembic.ini revision -m", help = "New migration: poe db-new \"message\"" }
 data-generate = { cmd = "aus-mockdata generate", help = "Write data/raw/mock_au_core_banking.xlsx (SIMULATED)" }
 data-load = { cmd = "aus-mockdata load", help = "Replace all bank data in Supabase with the workbook" }
+data-baseline = { cmd = "aus-mockdata baseline", help = "Rewrite only the card baseline the console demo reset restores" }
 kb-build = { cmd = "aus-mockdata kb", help = "Build kb/built/ from kb/source/" }
 data = { cmd = "aus-mockdata all", help = "Generate, build the knowledge base, and load" }
 chat = { cmd = "aus-chat", help = "Text chat with the agent (bank runs in-process)" }

@@ -931,6 +931,56 @@ th.num {
   background: var(--deny-wash);
   color: var(--deny);
 }
+.notice.warn {
+  background: var(--verify-wash);
+  color: var(--verify);
+}
+.notice svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.reset-diff {
+  display: grid;
+  gap: var(--s3);
+}
+.reset-diff .change {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.reset-diff .change span:last-child {
+  color: var(--allow);
+  font-weight: 600;
+}
+.reset-diff .card-ref {
+  display: block;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.reset-list {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: var(--t-sm);
+  display: grid;
+  gap: 4px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
 
 /* --- login -------------------------------------------------------------------------- */
 

@@ -1,8 +1,8 @@
-import { Link2, Link2Off, MessageSquareText, Siren, Undo2 } from "lucide-react";
+import { ArrowRight, Check, Link2, Link2Off, MessageSquareText, Siren, TriangleAlert, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api } from "../api";
+import { api, type CardChange, type ResetState } from "../api";
 import { Empty, ErrorLine, Panel } from "../components/ui";
-import { dateTime, TOOL_IDS, toolName } from "../format";
+import { dateTime, humanise, TOOL_IDS, toolName } from "../format";
 import { useLive } from "../live";
 
 type Customer = { cif_id: string; first_name: string; preferred_language: string | null };
@@ -11,25 +11,26 @@ type Sms = { cif_id: string; body: string; kind: string; sent_at: number };
 type Fault = { mode: string; tool: string | null; remaining: number; delay_seconds: number } | null;
 
 export function DemoControls() {
+  const [tick, setTick] = useState(0); // bumped after a reset so the other panels reload
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Demo controls</h1>
-          <p className="lede">Link a judge's phone to a demo customer, read the simulated SMS, and break things on purpose.</p>
+          <p className="lede">Link a judge's phone to a demo customer, read the simulated SMS, break things on purpose, and reset between callers.</p>
         </div>
       </div>
       <div className="demo-grid">
-        <LinkPhone />
-        <SmsInbox />
-        <Faults />
-        <Reset />
+        <LinkPhone tick={tick} />
+        <Reset tick={tick} onDone={() => setTick((t) => t + 1)} />
+        <SmsInbox tick={tick} />
+        <Faults tick={tick} />
       </div>
     </>
   );
 }
 
-function LinkPhone() {
+function LinkPhone({ tick }: { tick: number }) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [bindings, setBindings] = useState<Binding[]>([]);
   const [phone, setPhone] = useState("");
@@ -44,7 +45,7 @@ function LinkPhone() {
   useEffect(() => {
     api.customers().then(setCustomers).catch(() => undefined);
     load();
-  }, [load]);
+  }, [load, tick]);
 
   const submit = async (e: FormEvent, unlink = false) => {
     e.preventDefault();
@@ -143,7 +144,7 @@ function LinkPhone() {
   );
 }
 
-function SmsInbox() {
+function SmsInbox({ tick }: { tick: number }) {
   const [items, setItems] = useState<Sms[]>([]);
   const load = useCallback(() => {
     api.sms().then(setItems).catch(() => undefined);
@@ -152,7 +153,7 @@ function SmsInbox() {
     load();
     const t = setInterval(load, 4000); // one-time codes are in memory, not in the audit feed
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, tick]);
   useLive((item) => {
     if (item.kind === "event" && (item.type === "auth.challenged" || item.type === "action.executed")) load();
   });
@@ -176,7 +177,7 @@ function SmsInbox() {
   );
 }
 
-function Faults() {
+function Faults({ tick }: { tick: number }) {
   const [current, setCurrent] = useState<Fault>(null);
   const [mode, setMode] = useState("slow");
   const [tool, setTool] = useState("");
@@ -189,7 +190,7 @@ function Faults() {
   }, []);
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, tick]);
   useLive((item) => {
     if (item.kind === "event" && item.type === "bank.called") load();
   });
@@ -261,17 +262,172 @@ function Faults() {
   );
 }
 
-function Reset() {
+const FIELD: Record<CardChange["field"], string> = {
+  status: "Card",
+  ecom_on: "Online payments",
+  pos_on: "Shop payments",
+  atm_on: "ATM withdrawals",
+};
+const STATUS: Record<string, string> = {
+  active: "Active",
+  temp_blocked: "Blocked for now",
+  perm_blocked: "Blocked for good",
+};
+const shown = (c: CardChange, v: string | boolean) =>
+  c.field === "status" ? (STATUS[String(v)] ?? humanise(String(v))) : v ? "On" : "Off";
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function undoneText(u: ResetState, unlinked: boolean): string {
+  const parts: string[] = [];
+  if (u.cards.length) parts.push(`${count(u.cards.length, "card")} restored`);
+  if (u.locks) parts.push(`${count(u.locks, "verification lock")} lifted`);
+  if (u.readbacks) parts.push(`${count(u.readbacks, "read-back")} cancelled`);
+  if (u.messages + u.codes) parts.push(`${count(u.messages + u.codes, "SMS", "SMS")} cleared`);
+  if (u.languages) parts.push(`${count(u.languages, "remembered language")} forgotten`);
+  if (u.fault) parts.push("fault cleared");
+  if (unlinked && u.phones) parts.push(`${count(u.phones, "phone")} unlinked`);
+  return parts.length ? `Done: ${parts.join(", ")}.` : "Done. Nothing needed changing.";
+}
+
+function Reset({ tick, onDone }: { tick: number; onDone: () => void }) {
+  const [state, setState] = useState<ResetState | null>(null);
+  const [unlink, setUnlink] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = useCallback(() => {
+    api.resetState().then(setState).catch((err) => setResult({ ok: false, text: (err as Error).message }));
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [load, tick]);
+  useLive((item) => {
+    if (item.kind === "event") load();
+  });
+
+  const run = async (force: boolean) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await api.reset({ unlink_phones: unlink, force });
+      setState(r.state);
+      setResult({ ok: true, text: undoneText(r.undone, r.phones_unlinked) });
+      setUnlink(false);
+      onDone();
+    } catch (err) {
+      setResult({ ok: false, text: (err as Error).message });
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const live = state?.live_calls ?? 0;
+  const noBaseline = state?.baseline_cards === 0;
+  const nothingToDo = !!state && state.clean && !(unlink && state.phones > 0);
+  const others = state
+    ? [
+        state.locks > 0 && `Verification locked on ${count(state.locks, "customer")}`,
+        state.readbacks > 0 && `${count(state.readbacks, "read-back")} waiting for a yes`,
+        state.messages + state.codes > 0 && `${count(state.messages + state.codes, "simulated SMS", "simulated SMS")} in the inbox`,
+        state.languages > 0 && `Reply language remembered for ${count(state.languages, "customer")}`,
+        state.fault && "A fault is armed",
+      ].filter((x): x is string => !!x)
+    : [];
+
   return (
-    <Panel title={<Title icon={<Undo2 size={18} aria-hidden />} text="Reset the demo data" />}>
+    <Panel title={<Title icon={<Undo2 size={18} aria-hidden />} text="Reset the demo customers" />}>
       <div style={{ display: "grid", gap: 12 }}>
         <p className="sub" style={{ fontSize: "var(--t-sm)" }}>
-          Blocked cards and verification locks stay until the data is reloaded. Reloading needs the database admin role, so it
-          runs from the terminal, not from this page:
+          Puts CIF0000001 to CIF0000003 back as loaded, so the next caller starts clean. Call history and the audit trail are
+          kept.
         </p>
-        <code className="notice mono">uv run poe data-load</code>
+        {state === null ? (
+          <p className="muted">Checking the demo customers…</p>
+        ) : noBaseline ? (
+          <p className="notice bad" role="status">
+            No card baseline in the database yet. Run <code className="mono">uv run poe data-baseline</code> once.
+          </p>
+        ) : state.clean ? (
+          <p className="notice ok" role="status">
+            <Check size={16} aria-hidden /> Nothing differs from the loaded data.
+          </p>
+        ) : (
+          <div className="reset-diff">
+            {state.cards.length > 0 && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>What</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.cards.flatMap((card) =>
+                    card.changes.map((c) => (
+                      <tr key={`${card.cif_id}${card.kind}${c.field}`}>
+                        <td>
+                          {card.first_name}
+                          <span className="card-ref">
+                            {card.kind === "debit" ? "Debit" : "Credit"} card {card.last4}
+                          </span>
+                        </td>
+                        <td>{FIELD[c.field]}</td>
+                        <td>
+                          <span className="change">
+                            <span>{shown(c, c.now)}</span>
+                            <ArrowRight size={14} aria-label="becomes" />
+                            <span>{shown(c, c.was)}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            )}
+            {others.length > 0 && (
+              <ul className="reset-list">
+                {others.map((o) => (
+                  <li key={o}>{o}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {live > 0 && (
+          <p className="notice warn" role="status">
+            <TriangleAlert size={16} aria-hidden /> A call is in progress on a demo customer. Resetting now cancels what that
+            call is waiting for.
+          </p>
+        )}
+        {state && state.phones > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={unlink} onChange={(e) => setUnlink(e.target.checked)} />
+            Also unlink the {count(state.phones, "phone")} linked to these customers
+          </label>
+        )}
+        <div>
+          <button
+            className={live > 0 ? "btn danger" : "btn primary"}
+            type="button"
+            disabled={busy || !state || noBaseline || nothingToDo}
+            onClick={() => run(live > 0)}
+          >
+            <Undo2 size={16} aria-hidden /> {busy ? "Resetting…" : live > 0 ? "Reset during the live call" : "Reset demo customers"}
+          </button>
+        </div>
+        {result && (
+          <p className={result.ok ? "notice ok" : "notice bad"} role="status">
+            {result.text}
+          </p>
+        )}
         <p className="muted" style={{ fontSize: "var(--t-xs)" }}>
-          A one-click reset for the three demo customers is not built yet.
+          A full reload of every customer still runs from the terminal, and also unlinks every phone:{" "}
+          <code className="mono">uv run poe data-load</code>
         </p>
       </div>
     </Panel>
