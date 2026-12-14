@@ -75,7 +75,7 @@ export function describe(e: AuditEvent): Described {
       return { title: "Transfer requested", detail: humanise(e.reason), verdict: "info" };
     case "transfer.started":
       return {
-        title: r.stage === "dialling_desk" ? "Ringing the desk" : "Transfer started",
+        title: r.stage === "dialling_desk" ? "Ringing the desk" : r.stage === "desk_callback" ? "On the desk as a callback" : "Transfer started",
         detail: str(r.department) ? department(str(r.department)) : undefined,
         verdict: "info",
       };

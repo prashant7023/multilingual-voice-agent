@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from aus_bank.api import console, demo, health, session, tools
+from aus_bank.api import console, demo, health, session, tools, try_call
 from aus_bank.audit.writer import PostgresAuditWriter
 from aus_bank.config import BankSettings, get_settings
 from aus_bank.control.policy import get_policy
@@ -75,7 +75,7 @@ def create_app(settings: BankSettings | None = None) -> FastAPI:
         version="0.3.0",
         lifespan=lifespan,
     )
-    for module in (health, tools, session, console, demo):
+    for module in (health, tools, session, console, demo, try_call):
         app.include_router(module.router)
     app.include_router(console.login_router)
     _mount_console(app)

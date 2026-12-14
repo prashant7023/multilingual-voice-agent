@@ -181,6 +181,20 @@ def goodbye(hindi: bool) -> str:
     return "Thank you for calling AU Small Finance Bank. Have a good day. Goodbye!"
 
 
+def browser_handoff(hindi: bool) -> str:
+    """A call from the demo page asked for a person. A browser call cannot be moved to a desk
+    phone, so the handoff stays on the agent desk as a callback with its context packet."""
+    if hindi:
+        return (
+            "यह demo page की call है, इसलिए मैं इसे किसी colleague के phone पर नहीं भेज सकती। "
+            "आपकी बात और इस call का summary हमारी team के पास पहुँच गया है। " + goodbye(True)
+        )
+    return (
+        "This is a call from the demo page, so I can't move it to a colleague's phone. "
+        "Your request and a summary of this call are now with our team. " + goodbye(False)
+    )
+
+
 def desk_unreachable(hindi: bool) -> str:
     """The phone line could not be moved to a person. The context packet is already saved."""
     if hindi:

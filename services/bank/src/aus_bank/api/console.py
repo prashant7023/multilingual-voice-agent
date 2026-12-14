@@ -11,6 +11,7 @@ cookie set by POST /console/login.
 import asyncio
 import hmac
 import json
+from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -125,33 +126,35 @@ async def live_calls(db: DbDep) -> list[dict]:
 async def get_interaction(interaction_id: str, db: DbDep) -> dict:
     """The full record: interaction row, transcript, event timeline and any handoff."""
     async with db.acquire() as conn:
-        record = await conn.fetchrow(
-            ONE_SQL,
-            None,
-            None,
-            None,
-            1,
-            interaction_id,
-        )
-        if record is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such interaction")
-        turns = await conn.fetch(
-            "SELECT seq, ts, speaker, text_redacted AS text, language, stage_ms"
-            " FROM audit.turns WHERE interaction_id = $1 ORDER BY seq",
-            interaction_id,
-        )
-        events = await conn.fetch(
-            f"SELECT {', '.join(EVENT_FIELDS)} FROM audit.events"
-            " WHERE interaction_id = $1 ORDER BY seq",
-            interaction_id,
-        )
-        handoffs = await conn.fetch(
-            "SELECT handoff_id::text, department, reason, packet, status, created_at,"
-            " accepted_at, resolved_at FROM control.handoffs h"
-            " JOIN audit.interactions i USING (call_id) WHERE i.interaction_id = $1"
-            " ORDER BY h.created_at",
-            interaction_id,
-        )
+        record = await load_interaction(conn, interaction_id)
+    if record is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such interaction")
+    return record
+
+
+async def load_interaction(conn: Any, interaction_id: str) -> dict | None:
+    """One call's record in the console's masked form; also read by the public demo page
+    for its own call."""
+    record = await conn.fetchrow(ONE_SQL, None, None, None, 1, interaction_id)
+    if record is None:
+        return None
+    turns = await conn.fetch(
+        "SELECT seq, ts, speaker, text_redacted AS text, language, stage_ms"
+        " FROM audit.turns WHERE interaction_id = $1 ORDER BY seq",
+        interaction_id,
+    )
+    events = await conn.fetch(
+        f"SELECT {', '.join(EVENT_FIELDS)} FROM audit.events"
+        " WHERE interaction_id = $1 ORDER BY seq",
+        interaction_id,
+    )
+    handoffs = await conn.fetch(
+        "SELECT handoff_id::text, department, reason, packet, status, created_at,"
+        " accepted_at, resolved_at FROM control.handoffs h"
+        " JOIN audit.interactions i USING (call_id) WHERE i.interaction_id = $1"
+        " ORDER BY h.created_at",
+        interaction_id,
+    )
     return {
         "interaction": _row(record),
         "turns": [_row(t) for t in turns],
@@ -257,6 +260,15 @@ async def live_events(
     """Server-sent events: `event` (audit), `turn` (transcript line), `handoff`. Filter to
     one call with `interaction_id`. A comment line every 15 s keeps proxies from closing it."""
 
+    def keep(item: dict) -> bool:
+        return not interaction_id or item.get("interaction_id") == interaction_id
+
+    return sse(request, live, keep)
+
+
+def sse(request: Request, live: Any, keep: Callable[[dict], bool]) -> StreamingResponse:
+    """The live feed as server-sent events, keeping only the items `keep` accepts."""
+
     async def stream():
         async with live.subscribe() as q:
             yield "retry: 2000\n\n"
@@ -266,7 +278,7 @@ async def live_events(
                 except TimeoutError:
                     yield ": keepalive\n\n"
                     continue
-                if interaction_id and item.get("interaction_id") != interaction_id:
+                if not keep(item):
                     continue
                 data = json.dumps(item, ensure_ascii=False, default=str)
                 yield f"event: {item.get('kind', 'event')}\ndata: {data}\n\n"

@@ -91,6 +91,9 @@ FILLER_TOOLS = {
 STATE_CHANGING = {ToolName.CONFIRM_CARD_ACTION, ToolName.TRANSFER_TO_HUMAN}
 # Channels with a Plivo line to move on transfer (eval_audio = the Plivo simulator).
 PHONE_LINE = {CallChannel.PHONE, CallChannel.EVAL_AUDIO}
+# Lines a transfer is handed over on once 'connecting you' has played. On the demo page the
+# bank answers with a sentence instead (no desk phone to move a browser call to).
+HANDOVER_LINES = PHONE_LINE | {CallChannel.BROWSER}
 
 
 def schemas(stage: ToolStage) -> ToolsSchema:
@@ -445,7 +448,7 @@ class VoiceCall:
             tool is ToolName.TRANSFER_TO_HUMAN
             and result.status is ResultStatus.OK
             and bool(result.data.get("transfer_pending"))
-            and self.channel in PHONE_LINE
+            and self.channel in HANDOVER_LINES
         )
         if moving:
             self.state.transfer_phase = "queued"
@@ -485,7 +488,10 @@ class VoiceCall:
             self.state.ended = True
             await self.worker.queue_frame(EndFrame())
             return
-        logger.warning(f"Call {self.call_id}: transfer failed; telling the caller")
+        if self.channel is CallChannel.BROWSER:
+            logger.info(f"Call {self.call_id}: demo page call; the handoff waits on the desk")
+        else:
+            logger.warning(f"Call {self.call_id}: transfer failed; telling the caller")
         self.state.transfer_phase, self.state.transfer_requested = None, False
         self.state.ended, self.state.closing_phase = True, "queued"
         self.worker.create_task(self._hang_up_anyway(), name="hang-up-fallback")

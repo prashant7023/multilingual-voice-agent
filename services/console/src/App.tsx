@@ -8,6 +8,7 @@ import { Analytics } from "./pages/Analytics";
 import { DemoControls } from "./pages/DemoControls";
 import { Interactions } from "./pages/Interactions";
 import { LiveCall } from "./pages/LiveCall";
+import { TryCall } from "./pages/TryCall";
 
 type Route = { page: "live" | "desk" | "calls" | "analytics" | "demo"; id: string | null };
 
@@ -28,6 +29,12 @@ function useRoute(): Route {
 }
 
 export function App() {
+  // The public demo page: no console password, no console around it.
+  if (location.hash.startsWith("#/try")) return <TryCall />;
+  return <Console />;
+}
+
+function Console() {
   const [auth, setAuth] = useState<"checking" | "ok" | "needed">("checking");
   useEffect(() => {
     api

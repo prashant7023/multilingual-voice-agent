@@ -19,6 +19,7 @@ from aus_shared.api import (
     TransferTarget,
     TurnEvidence,
     TurnRequest,
+    WebClaimRequest,
 )
 from aus_shared.envelope import ReasonCode, ResultStatus, ToolResult
 from aus_shared.events import CallChannel, Disposition
@@ -49,6 +50,15 @@ class BankClient:
         body = AgentEventRequest(call_id=call_id, type=type, summary=summary)
         with contextlib.suppress(httpx.HTTPError):
             await self._http.post("/session/event", json=body.model_dump(mode="json"))
+
+    async def claim_web_call(self, call_id: str, token: str) -> bool:
+        """A demo page ticket: valid once. False if unknown, used or expired."""
+        body = WebClaimRequest(call_id=call_id, token=token)
+        try:
+            r = await self._http.post("/session/web-claim", json=body.model_dump())
+        except httpx.HTTPError:
+            return False
+        return r.status_code == 204
 
     async def start_session(
         self, call_id: str, caller_number: str | None, channel: CallChannel

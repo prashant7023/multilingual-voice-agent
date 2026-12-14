@@ -13,6 +13,8 @@ export default defineConfig({
     proxy: {
       "/console": { target: bank, changeOrigin: false },
       "/demo": { target: bank, changeOrigin: false },
+      "/try": { target: bank, changeOrigin: false },
+      "/web": { target: "ws://127.0.0.1:8000", ws: true }, // the demo page's audio line, to the agent
     },
   },
   build: { outDir: "dist", emptyOutDir: true, sourcemap: false },

@@ -31,6 +31,13 @@ class SessionStartRequest(BaseModel):
     channel: CallChannel = CallChannel.PHONE
 
 
+class WebClaimRequest(BaseModel):
+    """The agent claims a demo page ticket before it opens the pipeline (once per ticket)."""
+
+    call_id: str
+    token: str
+
+
 class SessionStartResponse(BaseModel):
     interaction_id: str
     recognised: bool  # the LLM learns only this, never who

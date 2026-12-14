@@ -173,6 +173,59 @@ export const api = {
     }),
 };
 
+// --- public demo page (no console password; limited to the caller's own call) -----------
+
+export interface DemoCustomer {
+  id: string;
+  name: string;
+  first_name: string;
+  phone: string;
+  dob: string;
+  dob_keypad: string;
+  debit_last4: string | null;
+  credit_last4: string | null;
+}
+
+export interface CallTicket {
+  call_id: string;
+  token: string;
+  max_seconds: number;
+  fresh: boolean;
+}
+
+export interface Sms {
+  body: string;
+  kind: string;
+  sent_at: number;
+}
+
+const t = (ticket: CallTicket) => `?t=${encodeURIComponent(ticket.token)}`;
+
+export const tryApi = {
+  customers: () => request<DemoCustomer[]>("/try/customers"),
+  call: (customer: string | null, fresh: boolean) =>
+    request<CallTicket>("/try/call", { method: "POST", body: JSON.stringify({ customer, fresh }) }),
+  record: (ticket: CallTicket) =>
+    request<{ interaction_id: string | null; ended: boolean; record: InteractionDetail | null }>(
+      `/try/call/${ticket.call_id}${t(ticket)}`,
+    ),
+  sms: (ticket: CallTicket) => request<Sms[]>(`/try/sms/${ticket.call_id}${t(ticket)}`),
+  /** The live feed of this one call. Returns an unsubscribe function. */
+  feed(ticket: CallTicket, onItem: (item: LiveItem) => void): () => void {
+    const source = new EventSource(`/try/live/${ticket.call_id}${t(ticket)}`);
+    const handle = (e: MessageEvent) => {
+      try {
+        onItem(JSON.parse(e.data) as LiveItem);
+      } catch {
+        /* ignore a malformed line */
+      }
+    };
+    source.addEventListener("event", handle);
+    source.addEventListener("turn", handle);
+    return () => source.close();
+  },
+};
+
 // --- live feed ---------------------------------------------------------------------------
 
 export type LiveItem =
