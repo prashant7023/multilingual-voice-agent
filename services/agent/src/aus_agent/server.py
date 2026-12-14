@@ -146,7 +146,8 @@ async def plivo_ws(websocket: WebSocket) -> None:
         s,
         call_id,
         info.caller_number if info else None,
-        CallChannel.PHONE,
+        # The Plivo simulator sets this, so its calls are recorded as eval traffic.
+        getattr(websocket.app.state, "call_channel", None) or CallChannel.PHONE,
         sample_rate=PHONE_SAMPLE_RATE,
     )
     await run_call(call, transport)

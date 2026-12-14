@@ -29,6 +29,26 @@ async def set_fault(body: FaultRequest) -> dict:
     return {"fault": body.model_dump()}
 
 
+@router.get("/faults")
+async def get_fault() -> dict:
+    plan = faults.current_fault()
+    active = plan.mode is not faults.FaultMode.NONE and plan.remaining > 0
+    return {"fault": {"mode": plan.mode.value, "tool": plan.tool and plan.tool.value,
+                      "remaining": plan.remaining, "delay_seconds": plan.delay_seconds}
+            if active else None}  # fmt: skip
+
+
+@router.get("/customers")
+async def demo_customers(db: DbDep) -> list[dict]:
+    """The demo customers a phone can be linked to (synthetic; they hold every product)."""
+    async with db.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT cif_id, first_name, preferred_language FROM bank.customers"
+            " WHERE cif_id IN ('CIF0000001', 'CIF0000002', 'CIF0000003') ORDER BY cif_id"
+        )
+    return [dict(r) for r in rows]
+
+
 @router.delete("/faults")
 async def clear_fault() -> dict:
     faults.clear_fault()
@@ -62,6 +82,35 @@ async def bind_phone(body: BindingRequest, db: DbDep, keys: KeysDep, policy: Pol
             keys.mobile_hash(mobile), mobile[-4:], body.cif_id, minutes,
         )  # fmt: skip
     return {"bound": f"XXXXXX{mobile[-4:]}", "cif_id": body.cif_id, "minutes": minutes}
+
+
+@router.get("/bindings")
+async def list_bindings(db: DbDep) -> list[dict]:
+    """Live bindings, phone masked to its last 4 digits."""
+    async with db.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT phone_last4, cif_id, expires_at FROM control.demo_bindings"
+            " WHERE expires_at > now() ORDER BY created_at DESC"
+        )
+    return [{"phone": f"XXXXXX{r['phone_last4']}", "cif_id": r["cif_id"],
+             "expires_at": r["expires_at"].isoformat()} for r in rows]  # fmt: skip
+
+
+class UnbindRequest(BaseModel):
+    phone: str
+
+
+@router.post("/bindings/remove")
+async def unbind_phone(body: UnbindRequest, db: DbDep, keys: KeysDep) -> dict:
+    try:
+        mobile = normalise_mobile(body.phone)
+    except InvalidMobile:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "not an Indian mobile") from None
+    async with db.acquire() as conn:
+        done = await conn.execute(
+            "DELETE FROM control.demo_bindings WHERE phone_hash = $1", keys.mobile_hash(mobile)
+        )
+    return {"removed": done.endswith(" 1"), "phone": f"XXXXXX{mobile[-4:]}"}
 
 
 @router.get("/sms")

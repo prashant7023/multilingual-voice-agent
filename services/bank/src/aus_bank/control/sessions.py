@@ -5,6 +5,7 @@ LLM): a registered mobile, or a demo binding made in the console. Sessions are c
 memory and written through to PostgreSQL, so a tool call reads its session without a query.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
@@ -127,9 +128,14 @@ class PostgresSessionStore:
                 req.call_id, req.disposition.value,
             )  # fmt: skip
             await conn.execute(
-                "UPDATE audit.interactions SET ended_at = now(), disposition = $2"
+                "UPDATE audit.interactions SET ended_at = now(), disposition = $2,"
+                " first_response_ms = coalesce($3, first_response_ms),"
+                " latency = CASE WHEN $4::jsonb = '{}'::jsonb THEN latency ELSE $4::jsonb END,"
+                " languages = (SELECT coalesce(array_agg(DISTINCT l), '{}')"
+                "              FROM unnest(languages || $5::text[]) AS l)"
                 " WHERE interaction_id = $1",
-                session.interaction_id, req.disposition.value,
+                session.interaction_id, req.disposition.value, req.first_response_ms,
+                json.dumps(req.latency), req.languages,
             )  # fmt: skip
         await self.audit.write(
             session.interaction_id,

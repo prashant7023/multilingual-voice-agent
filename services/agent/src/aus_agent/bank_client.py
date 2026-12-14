@@ -18,6 +18,7 @@ from aus_shared.api import (
     TransferLineResponse,
     TransferTarget,
     TurnEvidence,
+    TurnRequest,
 )
 from aus_shared.envelope import ReasonCode, ResultStatus, ToolResult
 from aus_shared.events import CallChannel, Disposition
@@ -57,10 +58,38 @@ class BankClient:
         r.raise_for_status()
         return SessionStartResponse.model_validate(r.json())
 
-    async def end_session(self, call_id: str, disposition: Disposition) -> None:
-        body = SessionEndRequest(call_id=call_id, disposition=disposition)
+    async def end_session(
+        self,
+        call_id: str,
+        disposition: Disposition,
+        *,
+        first_response_ms: int | None = None,
+        latency: dict[str, float] | None = None,
+        languages: list[str] | None = None,
+    ) -> None:
+        body = SessionEndRequest(
+            call_id=call_id,
+            disposition=disposition,
+            first_response_ms=first_response_ms,
+            latency=latency or {},
+            languages=languages or [],
+        )
         r = await self._http.post("/session/end", json=body.model_dump(mode="json"))
         r.raise_for_status()
+
+    async def turn(
+        self,
+        call_id: str,
+        speaker: str,
+        text: str,
+        language: str | None = None,
+        stage_ms: dict[str, float] | None = None,
+    ) -> None:
+        """A transcript line for the console. Best effort: never breaks the call."""
+        body = TurnRequest(call_id=call_id, speaker=speaker, text=text[:2000],
+                           language=language, stage_ms=stage_ms or {})  # fmt: skip
+        with contextlib.suppress(httpx.HTTPError):
+            await self._http.post("/session/turn", json=body.model_dump(mode="json"))
 
     async def keypad(self, call_id: str, digits: str) -> KeypadResponse:
         r = await self._http.post(

@@ -170,6 +170,7 @@ class PreSpeechChecks(FrameProcessor):
             self._blocked.append((sentence, problems))
             return
         self._kept += 1
+        self.call.note_agent_text(sentence)
         await self.push_frame(LLMTextFrame(sentence), direction)
 
 
@@ -199,6 +200,7 @@ class SpeechMonitor(FrameProcessor):
             if state.transfer_phase == "queued":
                 state.transfer_phase = "speaking"
         elif isinstance(frame, BotStoppedSpeakingFrame):
+            self.call.flush_agent_turn()
             if state.readback_phase == "speaking":
                 state.readback_phase = None
                 state.readback_completed = True

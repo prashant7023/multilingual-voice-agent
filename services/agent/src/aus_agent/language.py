@@ -53,6 +53,7 @@ class LanguageTracker:
     def __init__(self, initial: ReplyLanguage = ReplyLanguage.HINGLISH) -> None:
         self.current = initial
         self.switches = 0
+        self.seen: set[str] = set()  # reply languages used on this call, for the record
 
     def observe(self, transcript: str) -> bool:
         """Update from a caller utterance. Returns True when the reply language changed."""
@@ -61,12 +62,14 @@ class LanguageTracker:
         if wants_en != wants_hi and re.search(r"please|mein|में|baat|बात|speak|talk|bolo|बोल",
                                                transcript, re.I):  # fmt: skip
             new = ReplyLanguage.ENGLISH if wants_en else ReplyLanguage.HINDI
+            self.seen.add(new.value)
         else:
             detected = detect(transcript)
             substantive = len(_WORD.findall(transcript)) >= 3
             if detected is None or not substantive:
                 return False
             new = detected
+        self.seen.add(new.value)
         if new != self.current:
             self.current = new
             self.switches += 1

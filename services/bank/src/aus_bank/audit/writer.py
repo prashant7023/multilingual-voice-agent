@@ -13,6 +13,7 @@ from enum import Enum
 from typing import Any, Protocol
 
 from aus_bank.audit.chain import link_hash
+from aus_bank.live import LiveBus, event_view
 from aus_shared.events import Actor, EventType
 
 EventFields = dict[str, Any]
@@ -45,9 +46,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11::jsonb, $12, $13, $1
 
 
 class PostgresAuditWriter:
-    def __init__(self, pool, salt: bytes) -> None:
+    def __init__(self, pool, salt: bytes, bus: "LiveBus | None" = None) -> None:
         self.pool = pool
         self.salt = salt
+        self.bus = bus  # the console's live feed; told only after the rows are stored
         self._tails: dict[str, tuple[int, bytes | None]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._pending: dict[str, set[asyncio.Task]] = {}
@@ -63,7 +65,7 @@ class PostgresAuditWriter:
             seq, prev = self._tails.get(interaction_id) or await self._load_tail(
                 conn, interaction_id
             )
-            rows = []
+            rows, stored = [], []
             for raw in events:
                 seq += 1
                 e = _plain(raw) | {
@@ -81,8 +83,13 @@ class PostgresAuditWriter:
                     )
                 )  # fmt: skip
                 prev = h
+                stored.append(e)
             await conn.executemany(INSERT_SQL, rows)
             self._tails[interaction_id] = (seq, prev)
+        if self.bus:
+            for e in stored:
+                self.bus.publish({"kind": "event", "interaction_id": interaction_id,
+                                  **event_view(e)})  # fmt: skip
 
     async def _load_tail(self, conn, interaction_id: str) -> tuple[int, bytes | None]:
         row = await conn.fetchrow(

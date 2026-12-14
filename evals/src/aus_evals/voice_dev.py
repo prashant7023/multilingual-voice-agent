@@ -22,7 +22,7 @@ from aus_agent.bank_client import BankClient
 from aus_agent.bot import run_call
 from aus_agent.config import get_settings
 from aus_agent.voice.call import VoiceCall
-from aus_evals.local import customers, local_bank
+from aus_evals.local import CONSOLE_PORT, customers, local_bank
 from aus_shared.events import CallChannel
 
 BROWSER_SAMPLE_RATE = 16000
@@ -34,7 +34,7 @@ async def _shared_bank() -> BankClient:
     """One in-process bank for every browser call in this dev server."""
     global _bank
     if _bank is None:
-        _bank = await _stack.enter_async_context(local_bank())
+        _bank = await _stack.enter_async_context(local_bank(serve_port=CONSOLE_PORT))
     return _bank
 
 

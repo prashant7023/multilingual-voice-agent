@@ -3,8 +3,11 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from aus_bank.api import console, demo, health, session, tools
 from aus_bank.audit.writer import PostgresAuditWriter
@@ -14,6 +17,7 @@ from aus_bank.control.registry import load_handlers
 from aus_bank.control.sessions import PostgresSessionStore
 from aus_bank.db.pool import close_pool, open_pool
 from aus_bank.knowledge.store import KnowledgeStore
+from aus_bank.live import LiveBus
 from aus_bank.security.pii import PiiKeys
 from aus_shared import SIMULATED_LABEL
 
@@ -50,8 +54,9 @@ def create_app(settings: BankSettings | None = None) -> FastAPI:
         )
         app.state.keys = _keys(settings)
         app.state.knowledge = _knowledge()
+        app.state.live = LiveBus()
         app.state.audit = PostgresAuditWriter(
-            app.state.db, settings.audit_hash_salt.get_secret_value().encode()
+            app.state.db, settings.audit_hash_salt.get_secret_value().encode(), app.state.live
         )
         app.state.sessions = PostgresSessionStore(
             app.state.db,
@@ -72,7 +77,25 @@ def create_app(settings: BankSettings | None = None) -> FastAPI:
     )
     for module in (health, tools, session, console, demo):
         app.include_router(module.router)
+    app.include_router(console.login_router)
+    _mount_console(app)
     return app
+
+
+CONSOLE_DIST = Path(__file__).resolve().parents[3] / "console" / "dist"
+
+
+def _mount_console(app: FastAPI) -> None:
+    """The console front end, built with `npm run build` in services/console. The page itself
+    is public; every API it calls checks console access."""
+    if not (CONSOLE_DIST / "index.html").exists():
+        log.warning("Console not built; run `uv run poe console-build`")
+        return
+    app.mount("/app", StaticFiles(directory=CONSOLE_DIST, html=True), name="console")
+
+    @app.get("/", include_in_schema=False)
+    async def _root() -> RedirectResponse:
+        return RedirectResponse("/app/")
 
 
 app = create_app()

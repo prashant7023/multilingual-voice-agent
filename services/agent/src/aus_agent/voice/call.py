@@ -84,6 +84,8 @@ FILLER_TOOLS = {
     ToolName.SEARCH_KNOWLEDGE,
 }
 STATE_CHANGING = {ToolName.CONFIRM_CARD_ACTION, ToolName.TRANSFER_TO_HUMAN}
+# Channels with a Plivo line to move on transfer (eval_audio = the Plivo simulator).
+PHONE_LINE = {CallChannel.PHONE, CallChannel.EVAL_AUDIO}
 
 
 def schemas(stage: ToolStage) -> ToolsSchema:
@@ -122,6 +124,12 @@ class VoiceCall:
         self.latencies_ms: list[float] = []
         self._first_words = True
         self._spoken_this_turn: list[str] = []  # server sentences played since the caller spoke
+        # Transcript lines for the console, sent in order by one background task.
+        self._turn_queue: asyncio.Queue | None = None
+        self._turn_sender: asyncio.Task | None = None
+        self._agent_lines: list[str] = []
+        self._turn_latency_ms: float | None = None
+        self.first_response_ms: float | None = None
 
     # --- lifecycle -----------------------------------------------------------------
     async def start_session(self) -> None:
@@ -135,20 +143,72 @@ class VoiceCall:
         disposition = (
             Disposition.TRANSFERRED if self.state.transfer_requested else Disposition.ANSWERED
         )
-        try:
-            await self.bank.end_session(self.call_id, disposition)
-        except Exception as exc:  # the call is over either way; never raise on hang-up
-            logger.warning(f"end_session failed: {exc}")
+        await self._close_transcript()
+        latency: dict[str, float] = {}
         if self.latencies_ms:
             ordered = sorted(self.latencies_ms)
+            latency = {
+                "p50_ms": round(ordered[len(ordered) // 2]),
+                "p95_ms": round(ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]),
+                "max_ms": round(ordered[-1]),
+                "turns": len(ordered),
+            }
             logger.info(
-                f"Call {self.call_id} latency: p50 {ordered[len(ordered) // 2]:.0f} ms, "
-                f"max {ordered[-1]:.0f} ms over {len(ordered)} turns"
+                f"Call {self.call_id} latency: p50 {latency['p50_ms']:.0f} ms, "
+                f"max {latency['max_ms']:.0f} ms over {len(ordered)} turns"
             )
+        try:
+            await self.bank.end_session(
+                self.call_id,
+                disposition,
+                first_response_ms=round(self.first_response_ms) if self.first_response_ms else None,
+                latency=latency,
+                languages=sorted(self.lang.seen or {self.lang.current.value}),
+            )
+        except Exception as exc:  # the call is over either way; never raise on hang-up
+            logger.warning(f"end_session failed: {exc}")
+
+    # --- transcript for the console --------------------------------------------------
+    def _post_turn(self, speaker: str, text: str, stage_ms: dict[str, float] | None = None) -> None:
+        if not text.strip():
+            return
+        if self._turn_queue is None:
+            self._turn_queue = asyncio.Queue()
+            self._turn_sender = asyncio.create_task(self._send_turns(self._turn_queue))
+        language = self.state.detected_language or self.lang.current.value
+        self._turn_queue.put_nowait((speaker, text, language, stage_ms))
+
+    async def _send_turns(self, queue: asyncio.Queue) -> None:
+        while (item := await queue.get()) is not None:
+            speaker, text, language, stage_ms = item
+            await self.bank.turn(self.call_id, speaker, text, language, stage_ms)
+
+    def note_agent_text(self, text: str) -> None:
+        """A sentence sent to text-to-speech (LLM sentences after the checks, server
+        sentences, fillers). Posted as one agent line when the bot stops speaking."""
+        self._agent_lines.append(text.strip())
+
+    def flush_agent_turn(self) -> None:
+        if not self._agent_lines:
+            return
+        stage = {"user_to_bot": round(self._turn_latency_ms)} if self._turn_latency_ms else None
+        self._post_turn("agent", " ".join(self._agent_lines), stage)
+        self._agent_lines, self._turn_latency_ms = [], None
+
+    async def _close_transcript(self) -> None:
+        self.flush_agent_turn()
+        if self._turn_queue is None or self._turn_sender is None:
+            return
+        self._turn_queue.put_nowait(None)
+        try:
+            await asyncio.wait_for(self._turn_sender, timeout=5.0)
+        except TimeoutError:
+            logger.warning(f"Call {self.call_id}: transcript lines still unsent at hang-up")
 
     async def greet(self) -> None:
         greeting = GREETING[ReplyLanguage.HINGLISH]
         self.guard.add_server_sentence(greeting)
+        self.note_agent_text(greeting)
         await self.worker.queue_frame(TTSSpeakFrame(greeting))
 
     # --- pipeline ------------------------------------------------------------------
@@ -173,6 +233,7 @@ class VoiceCall:
             ):
                 text = FILLERS[self.lang.current]
                 self.guard.add_server_sentence(text)
+                self.note_agent_text(text)
                 await service.push_frame(TTSSpeakFrame(text, append_to_context=False))
 
         context = LLMContext(
@@ -207,6 +268,9 @@ class VoiceCall:
         @latency.event_handler("on_latency_measured")
         async def _measured(observer, seconds) -> None:
             self.latencies_ms.append(seconds * 1000)
+            self._turn_latency_ms = seconds * 1000
+            if self.first_response_ms is None:
+                self.first_response_ms = seconds * 1000
             logger.info(f"user -> bot latency {seconds * 1000:.0f} ms")
 
         pipeline = Pipeline(
@@ -247,6 +311,7 @@ class VoiceCall:
         """A server-written sentence, played verbatim by code."""
         self.guard.add_server_sentence(text)
         self._spoken_this_turn.append(normalise(text))
+        self.note_agent_text(text)
         await self.worker.queue_frame(TTSSpeakFrame(text))
 
     # --- events from processors ------------------------------------------------------
@@ -264,6 +329,8 @@ class VoiceCall:
         changed = self.lang.observe(red.text) or self._first_words
         self._first_words = False
         self.state.detected_language = self.lang.current.value
+        self.flush_agent_turn()  # anything the agent said before the caller spoke
+        self._post_turn("caller", red.text)
         if changed:
             await self.bank.event(self.call_id, "language.set", {"language": self.lang.current})
             return self.lang.note
@@ -356,7 +423,7 @@ class VoiceCall:
             tool is ToolName.TRANSFER_TO_HUMAN
             and result.status is ResultStatus.OK
             and bool(result.data.get("transfer_pending"))
-            and self.channel is CallChannel.PHONE
+            and self.channel in PHONE_LINE
         )
         if moving:
             self.state.transfer_phase = "queued"

@@ -1,5 +1,6 @@
 """Session lifecycle and keypad input, called by the agent's telephony code (not the LLM)."""
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -9,6 +10,7 @@ from aus_bank.api.deps import (
     DbDep,
     KeysDep,
     KnowledgeDep,
+    LiveDep,
     PolicyDep,
     SessionsDep,
     SettingsDep,
@@ -16,6 +18,7 @@ from aus_bank.api.deps import (
 )
 from aus_bank.control import phrases, verification
 from aus_bank.control.gateway import build_context
+from aus_bank.control.masking import mask_text
 from aus_bank.telephony import plivo
 from aus_bank.telephony.routing import desk_number
 from aus_shared.api import (
@@ -30,6 +33,7 @@ from aus_shared.api import (
     TransferLineResponse,
     TransferTarget,
     TurnEvidence,
+    TurnRequest,
 )
 from aus_shared.banking import Department
 from aus_shared.envelope import ResultStatus
@@ -68,6 +72,27 @@ async def agent_event(body: AgentEventRequest, sessions: SessionsDep, audit: Aud
         audit.write_later(session.interaction_id, **event)
     else:
         await audit.write(session.interaction_id, **event)
+
+
+@router.post("/turn", status_code=status.HTTP_204_NO_CONTENT)
+async def turn(body: TurnRequest, sessions: SessionsDep, db: DbDep, live: LiveDep) -> None:
+    """A transcript line for the console. Caller text is masked again here (defence in depth:
+    no run of 5 or more digits is stored)."""
+    session = await sessions.get(body.call_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no live session for this call")
+    text = mask_text(body.text) if body.speaker == "caller" else body.text
+    stage = json.dumps(body.stage_ms) if body.stage_ms else None
+    async with db.acquire() as conn:
+        row = await conn.fetchrow(
+            "INSERT INTO audit.turns (interaction_id, seq, speaker, text_redacted, language,"
+            " stage_ms) SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5::jsonb"
+            " FROM audit.turns WHERE interaction_id = $1 RETURNING seq, ts",
+            session.interaction_id, body.speaker, text, body.language, stage,
+        )  # fmt: skip
+    live.publish({"kind": "turn", "interaction_id": session.interaction_id, "seq": row["seq"],
+                  "ts": row["ts"].isoformat(), "speaker": body.speaker, "text": text,
+                  "language": body.language, "stage_ms": body.stage_ms})  # fmt: skip
 
 
 @router.post("/keypad", response_model=KeypadResponse)
