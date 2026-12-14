@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # One-time setup of the EC2 host (Ubuntu, arm64). Safe to run again.
 #
-#   sudo bash bootstrap.sh <deploy-public-key-file>
+#   sudo bash bootstrap.sh
 #
-# Creates the `saathi` user that owns /opt/au-saathi and runs both services, installs Nginx,
-# certbot, uv and Python 3.12, adds 2 GB of swap, installs the systemd units and the Nginx
-# site, and lets the GitHub Actions deploy key log in as `saathi`. It does not write .env:
-# that is copied once by hand (infra/deploy/README.md) and never by CI.
+# The services run as the instance's normal `ubuntu` user, and GitHub Actions deploys as
+# `ubuntu` with a key the instance accepts for it. This installs Nginx, certbot, uv and
+# Python 3.12 (for `ubuntu`), adds 2 GB of swap, creates /opt/au-saathi/app owned by
+# `ubuntu`, and installs the systemd units and the Nginx site. It does not write .env: that is
+# copied once by hand (infra/deploy/README.md) and never by CI.
 set -euo pipefail
 
-DEPLOY_KEY_FILE="${1:?path to the deploy public key}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-APP_USER=saathi
-APP_HOME=/opt/au-saathi
+APP_USER=ubuntu
+APP_HOME=/home/ubuntu
+APP_DIR=/opt/au-saathi/app
 
 if [[ $EUID -ne 0 ]]; then echo "run with sudo" >&2; exit 1; fi
 
@@ -32,14 +33,9 @@ fi
 sysctl -q -w vm.swappiness=10
 echo 'vm.swappiness=10' > /etc/sysctl.d/90-au-saathi.conf
 
-echo "== user $APP_USER"
-if ! id "$APP_USER" >/dev/null 2>&1; then
-    useradd --system --create-home --home-dir "$APP_HOME" --shell /bin/bash "$APP_USER"
-fi
-usermod -aG systemd-journal "$APP_USER"
-install -d -o "$APP_USER" -g "$APP_USER" -m 750 "$APP_HOME" "$APP_HOME/app"
-install -d -o "$APP_USER" -g "$APP_USER" -m 700 "$APP_HOME/.ssh"
-install -o "$APP_USER" -g "$APP_USER" -m 600 "$DEPLOY_KEY_FILE" "$APP_HOME/.ssh/authorized_keys"
+echo "== app folder $APP_DIR (owner $APP_USER)"
+install -d -o "$APP_USER" -g "$APP_USER" -m 755 /opt/au-saathi
+install -d -o "$APP_USER" -g "$APP_USER" -m 750 "$APP_DIR"
 
 echo "== uv and Python 3.12 (for $APP_USER)"
 if [[ ! -x "$APP_HOME/.local/bin/uv" ]]; then
@@ -47,13 +43,6 @@ if [[ ! -x "$APP_HOME/.local/bin/uv" ]]; then
 fi
 # Run from the user's home: uv looks for uv.toml in the working directory.
 sudo -u "$APP_USER" -H bash -c 'cd ~ && ~/.local/bin/uv python install 3.12'
-
-echo "== the deploy user may restart the two services, nothing else"
-cat > /etc/sudoers.d/au-saathi <<SUDO
-$APP_USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart au-bank.service, /usr/bin/systemctl restart au-agent.service
-SUDO
-chmod 440 /etc/sudoers.d/au-saathi
-visudo -cf /etc/sudoers.d/au-saathi >/dev/null
 
 echo "== systemd units"
 install -m 644 "$HERE/systemd/au-bank.service" "$HERE/systemd/au-agent.service" /etc/systemd/system/
@@ -72,4 +61,4 @@ rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl reload nginx
 
-echo "== done. Next: copy .env to $APP_HOME/app/.env (owner $APP_USER, mode 600), then deploy."
+echo "== done. Next: copy .env to $APP_DIR/.env (owner $APP_USER, mode 600), then deploy."

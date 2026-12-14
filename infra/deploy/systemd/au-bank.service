@@ -6,8 +6,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=saathi
-Group=saathi
+User=ubuntu
+Group=ubuntu
 WorkingDirectory=/opt/au-saathi/app
 # Settings come from /opt/au-saathi/app/.env (pydantic-settings reads it from the repo root).
 Environment=PYTHONUNBUFFERED=1
@@ -22,7 +22,7 @@ TimeoutStopSec=20
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ProtectHome=true
+# No ProtectHome: Python 3.12 comes from uv under /home/ubuntu.
 
 [Install]
 WantedBy=multi-user.target
