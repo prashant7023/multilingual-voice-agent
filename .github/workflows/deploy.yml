@@ -91,13 +91,13 @@ jobs:
             --exclude '.git/' --exclude '.github/' --exclude '.venv/' --exclude '.env' \
             --exclude '.exclude/' --exclude 'node_modules/' --exclude '__pycache__/' \
             --exclude 'evals/runs/' --exclude 'evals/audio/' \
-            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
             ./ "saathi@${HOST}:/opt/au-saathi/app/"
       - name: Install and restart
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "saathi@${HOST}" \
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "saathi@${HOST}" \
             'bash /opt/au-saathi/app/infra/deploy/deploy.sh'
       - name: Public health check
         env:
