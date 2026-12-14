@@ -68,9 +68,8 @@ export class BrowserLine {
     source.connect(this.node);
     this.node.port.onmessage = (e) => this.sendFrame(new Uint8Array(e.data.frame), e.data.level);
 
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
     const q = new URLSearchParams({ call: this.callId, t: this.token });
-    this.ws = new WebSocket(`${scheme}://${location.host}/web/ws?${q}`);
+    this.ws = new WebSocket(`${agentOrigin()}/web/ws?${q}`);
     this.ws.onopen = () => {
       this.ws!.send(
         JSON.stringify({
@@ -90,7 +89,13 @@ export class BrowserLine {
     };
     this.ws.onmessage = (e) => this.receive(e.data);
     this.ws.onclose = (e) =>
-      this.finish(e.code === 1008 ? "This call link has expired. Start a new call." : undefined);
+      this.finish(
+        e.code === 1008
+          ? "This call link has expired. Start a new call."
+          : this.state !== "open"
+            ? "Could not reach the agent. Try again in a minute."
+            : undefined,
+      );
     this.ws.onerror = () => undefined; // onclose follows with the reason
   }
 
@@ -195,4 +200,14 @@ export class BrowserLine {
     }, wait * 1000 + 200);
     this.setState("ended", reason);
   }
+}
+
+/** Where the agent's socket is. Behind Nginx (and the Vite dev proxy) it shares the page's
+ * origin. Locally the bank serves this page on :8001 while `poe phone` runs the agent on :8000,
+ * so a page opened at localhost:8001 calls the agent on :8000. */
+function agentOrigin(): string {
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+  const host = local && location.port === "8001" ? `${location.hostname}:8000` : location.host;
+  return `${scheme}://${host}`;
 }

@@ -3,6 +3,7 @@ import type { AuditEvent, InteractionDetail, LiveItem, Turn } from "../api";
 import { callState, FEED_TYPES } from "../events";
 import { channelName, dispositionName, language, ms, time } from "../format";
 import { AuthLadder, BarList, EventFeed, Panel, ThresholdNote, Transcript } from "./ui";
+import { VoiceOrb } from "./VoiceOrb";
 
 const SLOW_MS = 2500;
 
@@ -47,7 +48,7 @@ export function CallView({ detail, isLive, compact = false }: { detail: Interact
     <>
       <section className="panel call-bar" aria-label="Call">
         <span className="feed-state">
-          <span className={isLive ? "dot live" : "dot"} aria-hidden />
+          <VoiceOrb size={28} state={isLive ? "listening" : "idle"} />
           <span className="call-id">{rec.interaction_id}</span>
         </span>
         <dl className="kv">

@@ -3,6 +3,7 @@ import { api, type InteractionDetail, type LiveItem } from "../api";
 import { apply, CallView } from "../components/CallView";
 import { Empty, ErrorLine } from "../components/ui";
 import { useLive } from "../live";
+import { VoiceOrb } from "../components/VoiceOrb";
 
 export function LiveCall() {
   const [liveIds, setLiveIds] = useState<string[]>([]);
@@ -109,8 +110,11 @@ export function LiveCall() {
 
       {!rec ? (
         <section className="panel">
-          <Empty title="Waiting for a call">
-            Call the AU Saathi number. The call shows up here as soon as it connects.
+          <Empty title="Waiting for a call" art={<VoiceOrb size={112} />}>
+            <span>
+              Call the AU Saathi number, or start one from the <a href="#/try">call page</a>. It shows up here as soon as it
+              connects.
+            </span>
           </Empty>
         </section>
       ) : (

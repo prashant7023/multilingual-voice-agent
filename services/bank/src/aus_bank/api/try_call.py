@@ -6,6 +6,7 @@ about their own call (aus_bank.web_calls has the limits):
 - GET  /try/customers           the demo customers and how to verify as them (synthetic)
 - POST /try/call                a ticket for one call: call ID and secret
 - GET  /try/call/{call_id}      that call's record, in the console's masked form
+- POST /try/call/{call_id}/cancel   the page gave up before the call connected
 - GET  /try/live/{call_id}      that call's live feed (server-sent events)
 - GET  /try/sms/{call_id}       the simulated SMS for that call's customer
 
@@ -105,6 +106,14 @@ async def call_record(call_id: str, t: Secret, db: DbDep) -> dict:
             record = await load_interaction(conn, ticket.interaction_id)
     return {"interaction_id": ticket.interaction_id, "ended": ticket.ended is not None,
             "record": record}  # fmt: skip
+
+
+@router.post("/call/{call_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_call(call_id: str, t: Secret) -> None:
+    """Frees the customer and the place at once when the call never reached the agent.
+    Does nothing to a call the agent has claimed."""
+    _ticket(call_id, t)
+    web_calls.cancel(call_id, t)
 
 
 @router.get("/live/{call_id}")
