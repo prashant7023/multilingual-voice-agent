@@ -159,6 +159,12 @@ class PreSpeechChecks(FrameProcessor):
             await self.push_frame(frame, direction)
 
     async def _release(self, sentence: str, direction: FrameDirection) -> None:
+        state = self.call.state
+        if state.transfer_phase is not None or state.closing_phase is not None:
+            # The line is moving to a person or closing: the server's sentence is the last
+            # thing said. Observed 14 Dec: a second reply announced the transfer again.
+            self._kept += 1  # not a failure: nothing more should be said
+            return
         if self.call.already_spoken(sentence):
             # The LLM repeating a server sentence the caller just heard: drop it quietly.
             # Observed 12 Dec: the outcome of a card block was played twice.

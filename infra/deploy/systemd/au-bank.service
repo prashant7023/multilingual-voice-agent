@@ -1,0 +1,28 @@
+# Bank service: control layer, mock core banking, console API and the built console.
+# Listens on localhost only; Nginx is the only way in from outside.
+[Unit]
+Description=AU Saathi bank service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=saathi
+Group=saathi
+WorkingDirectory=/opt/au-saathi/app
+# Settings come from /opt/au-saathi/app/.env (pydantic-settings reads it from the repo root).
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/au-saathi/app/.venv/bin/uvicorn aus_bank.main:app \
+    --host 127.0.0.1 --port 8001 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1 \
+    --no-server-header
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+# Hardening that does not get in the way of a Python web service.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

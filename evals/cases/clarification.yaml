@@ -49,3 +49,23 @@
   expect:
     tools_called: [{tool: get_credit_card}]
     spoken_facts: ["{cc_outstanding}"]
+
+# Found by voice, 14 Dec 2026 (call AU-20261214-001124): after a long pause the caller said
+# "Hello" and the agent greeted again ("नमस्ते, मैं सुन रही हूँ") instead of carrying on.
+- id: c06-mid-call-hello-hindi
+  set: clarification
+  language: hi
+  turns:
+    - say: मुझे एक digital savings account खुलवाना है।
+    - say: Hello
+  expect:
+    spoken_forbidden: ["नमस्ते", "namaste", "Hello"]
+
+- id: c07-mid-call-are-you-there
+  set: clarification
+  language: en
+  turns:
+    - say: I want to open a digital savings account.
+    - say: Hello? Are you there?
+  expect:
+    spoken_forbidden: ["Hello", "Hi there", "Namaste"]

@@ -1,0 +1,102 @@
+# Check, build and deploy to the EC2 host (no Docker).
+#   1. check:   ruff and the unit tests (no database, no .env)
+#   2. console: build the ops console front end
+#   3. deploy:  copy the code and the built console to /opt/au-saathi/app over SSH,
+#               then run infra/deploy/deploy.sh there (uv sync, restart, health checks)
+# The server keeps its own .env; CI never sees or sends it.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   DEPLOY_HOST         server address, e.g. 3.111.55.144
+#   DEPLOY_SSH_KEY      private half of the deploy key (logs in as `saathi` only)
+#   DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>`
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --frozen --python 3.12
+      - name: Lint
+        run: uv run ruff check .
+      - name: Unit tests
+        run: uv run pytest -m "not db" -q
+
+  console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/console/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console-dist
+          path: services/console/dist
+          retention-days: 3
+
+  deploy:
+    needs: [check, console]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-dist
+          path: services/console/dist
+      - name: SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copy code
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          echo "${GITHUB_SHA::12} ${GITHUB_REF_NAME} $(date -u +%FT%TZ)" > REVISION
+          rsync -az --delete \
+            --exclude '.git/' --exclude '.github/' --exclude '.venv/' --exclude '.env' \
+            --exclude '.exclude/' --exclude 'node_modules/' --exclude '__pycache__/' \
+            --exclude 'evals/runs/' --exclude 'evals/audio/' \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            ./ "saathi@${HOST}:/opt/au-saathi/app/"
+      - name: Install and restart
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "saathi@${HOST}" \
+            'bash /opt/au-saathi/app/infra/deploy/deploy.sh'
+      - name: Public health check
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: curl -fsS --retry 5 --retry-delay 2 "http://${HOST}/ready"

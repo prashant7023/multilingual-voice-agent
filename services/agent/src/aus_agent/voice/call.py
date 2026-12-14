@@ -35,9 +35,14 @@ from pipecat.processors.aggregators.llm_response_universal import (
 )
 from pipecat.services.llm_service import FunctionCallParams
 from pipecat.transports.base_transport import BaseTransport
+from pipecat.turns.user_mute import FunctionCallUserMuteStrategy
 from pipecat.turns.user_start import MinWordsUserTurnStartStrategy, VADUserTurnStartStrategy
-from pipecat.turns.user_stop import ExternalUserTurnStopStrategy
-from pipecat.turns.user_turn_strategies import UserTurnStrategies
+from pipecat.turns.user_stop import ExternalUserTurnStopStrategy, SpeechTimeoutUserTurnStopStrategy
+from pipecat.turns.user_turn_strategies import (
+    StrategyMode,
+    UserTurnStrategies,
+    UserTurnStrategiesParams,
+)
 
 from aus_agent.bank_client import BankClient
 from aus_agent.brain.agent import GREETING, REPAIR_NOTE, VERIFIED_NOTE
@@ -256,14 +261,31 @@ class VoiceCall:
                         VADUserTurnStartStrategy(),
                         MinWordsUserTurnStartStrategy(min_words=2, use_interim=True),
                     ],
-                    stop=[ExternalUserTurnStopStrategy(timeout=0.3, wait_for_transcript=True)],
+                    stop=[
+                        ExternalUserTurnStopStrategy(timeout=0.3, wait_for_transcript=True),
+                        # Fallback: if Sarvam's end-of-speech never arrives, our own VAD and
+                        # the transcript end the turn. Observed 14 Dec: a turn stayed open
+                        # 15 s, until the caller said "Hello" (AU-20261214-001124).
+                        SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=1.0),
+                    ],
                 ),
-                # Read-backs stay uninterruptible; everything else can be cut off.
-                user_mute_strategies=[ReadbackMuteStrategy(self)],
+                # The first stop strategy to decide ends the turn (the default waits for all).
+                user_turn_strategies_params=UserTurnStrategiesParams(stop_mode=StrategyMode.FIRST),
+                # Read-backs stay uninterruptible; everything else can be cut off. Words said
+                # while a tool runs are dropped, so they cannot start a second reply (observed
+                # 14 Dec: an 'okay' during transfer_to_human announced the transfer twice).
+                user_mute_strategies=[ReadbackMuteStrategy(self), FunctionCallUserMuteStrategy()],
                 user_idle_timeout=15.0,
             ),
         )
         latency = UserBotLatencyObserver()
+
+        @latency.event_handler("on_latency_breakdown")
+        async def _breakdown(observer, breakdown) -> None:
+            # Where a turn's time went, largest first: labels and durations, no caller words.
+            lines = [line.strip() for line in breakdown.turn_contribution_lines(by_cost=True)]
+            if lines:
+                logger.info("turn time: " + " | ".join(lines[:5]))
 
         @latency.event_handler("on_latency_measured")
         async def _measured(observer, seconds) -> None:
@@ -450,15 +472,18 @@ class VoiceCall:
             await params.result_callback(view)
 
     async def move_line(self) -> None:
-        """'Connecting you' has played. The bank asks Plivo to ring the desk; Plivo then
-        replaces our audio stream with that call and closes the socket itself. We must not
-        close it first: the answer XML would run on to <Hangup/> and drop the caller."""
+        """'Connecting you' has played. The bank asks Plivo to transfer the call, then we close
+        our audio stream at once: Plivo holds the transfer until the stream has ended, and only
+        then fetches the transfer XML and rings the desk. Closing before the transfer request
+        would run the answer XML on to <Hangup/>; closing after it is what moves the caller.
+        Observed 14 Dec (AU-20261214-001124): waiting for Plivo to close the stream left the
+        caller in silence for 30 s, until our fallback closed it and the desk rang."""
         self.state.transfer_phase = "moving"
         reply = await self.bank.transfer_line(self.call_id, self.state.detected_language)
         if reply.moved:
-            logger.info(f"Call {self.call_id}: handed to the desk; waiting for Plivo to take it")
+            logger.info(f"Call {self.call_id}: handed to the desk; closing our stream")
             self.state.ended = True
-            self.worker.create_task(self._hang_up_anyway(after=30.0), name="transfer-stuck")
+            await self.worker.queue_frame(EndFrame())
             return
         logger.warning(f"Call {self.call_id}: transfer failed; telling the caller")
         self.state.transfer_phase, self.state.transfer_requested = None, False

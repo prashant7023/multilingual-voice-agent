@@ -1,8 +1,10 @@
 """Plivo Transfer API. Phase 5.
 
 Order matters (docs/research/telephony.md): call the Transfer API with an aleg_url that
-returns <Dial>. Plivo then ends our audio stream itself. The agent never closes the stream
-first: the answer XML would run on to <Hangup/> and drop the caller (decision 74).
+returns <Dial>, then the agent closes its audio stream. Plivo holds the transfer until the
+stream has ended, then fetches aleg_url and rings the desk. Closing the stream before the
+Transfer API call would run the answer XML on to <Hangup/> and drop the caller (decisions 74
+and 79).
 """
 
 import httpx
