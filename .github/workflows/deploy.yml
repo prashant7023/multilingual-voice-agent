@@ -6,7 +6,7 @@
 # The server keeps its own .env; CI never sees or sends it.
 #
 # Repository secrets (Settings -> Secrets and variables -> Actions):
-#   DEPLOY_HOST         server address, e.g. 3.111.55.144
+#   DEPLOY_HOST         the server's Elastic IP (16.4.87.25)
 #   DEPLOY_SSH_KEY      private half of the deploy key (logs in as `saathi` only)
 #   DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>`
 name: deploy
@@ -19,6 +19,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PUBLIC_HOST: au-sathi.prashantsh.in  
+  
 concurrency:
   group: deploy-ec2
   cancel-in-progress: false
@@ -99,4 +102,7 @@ jobs:
       - name: Public health check
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
-        run: curl -fsS --retry 5 --retry-delay 2 "http://${HOST}/ready"
+        # Over https by name, pinned to DEPLOY_HOST: checks Nginx, the certificate and the bank.
+        run: |
+          curl -fsS --retry 5 --retry-delay 2 --resolve "${PUBLIC_HOST}:443:${HOST}" \
+            "https://${PUBLIC_HOST}/ready"

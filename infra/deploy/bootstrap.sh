@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup of the EC2 host (Ubuntu, arm64). Safe to run again.
 #
-#   sudo bash bootstrap.sh <server-name> <deploy-public-key-file>
+#   sudo bash bootstrap.sh <deploy-public-key-file>
 #
 # Creates the `saathi` user that owns /opt/au-saathi and runs both services, installs Nginx,
 # certbot, uv and Python 3.12, adds 2 GB of swap, installs the systemd units and the Nginx
@@ -9,8 +9,7 @@
 # that is copied once by hand (infra/deploy/README.md) and never by CI.
 set -euo pipefail
 
-SERVER_NAME="${1:?server name, e.g. 3-111-55-144.sslip.io}"
-DEPLOY_KEY_FILE="${2:?path to the deploy public key}"
+DEPLOY_KEY_FILE="${1:?path to the deploy public key}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP_USER=saathi
 APP_HOME=/opt/au-saathi
@@ -61,10 +60,10 @@ install -m 644 "$HERE/systemd/au-bank.service" "$HERE/systemd/au-agent.service" 
 systemctl daemon-reload
 systemctl enable au-bank.service au-agent.service >/dev/null
 
-echo "== nginx site for $SERVER_NAME"
+echo "== nginx site"
 SITE=/etc/nginx/sites-available/au-saathi
 if [[ ! -f "$SITE" ]] || ! grep -q "managed by Certbot" "$SITE"; then
-    sed "s/SERVER_NAME/$SERVER_NAME/" "$HERE/nginx/au-saathi.conf" > "$SITE"
+    install -m 644 "$HERE/nginx/au-saathi.conf" "$SITE"
 else
     echo "   $SITE has certbot's TLS block; left as it is (edit by hand to change it)"
 fi
