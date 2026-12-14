@@ -7,7 +7,7 @@
 #
 # Repository secrets (Settings -> Secrets and variables -> Actions):
 #   DEPLOY_HOST         the server's Elastic IP (16.4.87.25)
-#   DEPLOY_SSH_KEY      private half of the deploy key (logs in as `saathi` only)
+#   DEPLOY_SSH_KEY      a private key the server accepts for `ubuntu`
 #   DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>`
 name: deploy
 
@@ -92,12 +92,12 @@ jobs:
             --exclude '.exclude/' --exclude 'node_modules/' --exclude '__pycache__/' \
             --exclude 'evals/runs/' --exclude 'evals/audio/' \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
-            ./ "saathi@${HOST}:/opt/au-saathi/app/"
+            ./ "ubuntu@${HOST}:/opt/au-saathi/app/"
       - name: Install and restart
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "saathi@${HOST}" \
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "ubuntu@${HOST}" \
             'bash /opt/au-saathi/app/infra/deploy/deploy.sh'
       - name: Public health check
         env:

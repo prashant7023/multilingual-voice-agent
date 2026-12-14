@@ -6,8 +6,8 @@ After=network-online.target au-bank.service
 Wants=network-online.target au-bank.service
 
 [Service]
-User=saathi
-Group=saathi
+User=ubuntu
+Group=ubuntu
 WorkingDirectory=/opt/au-saathi/app
 Environment=PYTHONUNBUFFERED=1
 # Overrides the laptop value in .env: on the server the bank is always on localhost.
@@ -23,7 +23,7 @@ TimeoutStopSec=30
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ProtectHome=true
+# No ProtectHome: Python 3.12 comes from uv under /home/ubuntu.
 
 [Install]
 WantedBy=multi-user.target

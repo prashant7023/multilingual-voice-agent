@@ -1,13 +1,13 @@
 # Deploying to EC2 (no Docker)
 
-One AWS EC2 instance in Mumbai runs both services. GitHub Actions deploys it. Decision 80 has the reasons.
+One AWS EC2 instance in Mumbai runs both services. GitHub Actions deploys it. Decisions 80 and 82 have the reasons.
 
 | Item | Value |
 | --- | --- |
 | Instance | `au-sathi-agent`, t4g.small (2 vCPU, 2 GB, arm64), Ubuntu 26.04, ap-south-1b |
 | Address | `au-sathi.prashantsh.in` → Elastic IP 16.4.87.25 (A record at GoDaddy) |
 | App folder | `/opt/au-saathi/app` (repo root; `.env` lives here) |
-| User | `saathi` owns the folder and runs both services |
+| User | `ubuntu` (the instance's normal user) owns the folder, runs both services and receives deploys |
 | Bank | systemd `au-bank`, `127.0.0.1:8001` |
 | Agent | systemd `au-agent`, `127.0.0.1:8000` |
 | Front door | Nginx on 80 and 443 (Let's Encrypt certificate from certbot) |
@@ -42,10 +42,10 @@ Add these under Settings → Secrets and variables → Actions → New repositor
 | Secret | Value |
 | --- | --- |
 | `DEPLOY_HOST` | `16.4.87.25` (the Elastic IP). The public name is set in the Nginx site and in the workflow's `PUBLIC_HOST` |
-| `DEPLOY_SSH_KEY` | Whole contents of `.exclude/au-deploy-key` (the private key, including the BEGIN and END lines) |
+| `DEPLOY_SSH_KEY` | Whole contents of `.exclude/user-key.pem`, the key the instance accepts for `ubuntu` |
 | `DEPLOY_KNOWN_HOSTS` | Whole contents of `.exclude/deploy_known_hosts.txt` |
 
-The deploy key is used for nothing else. It can log in only as `saathi`, and `saathi` may restart the two services and nothing more.
+GitHub logs in as `ubuntu`, which has `sudo`, so this secret gives full control of the server. Keep the repository's Actions locked down: no workflows from forks, and only trusted actions. If the key may have leaked, make a new key pair in AWS, put its public key in `/home/ubuntu/.ssh/authorized_keys`, remove the old one, and update the secret.
 
 ## First-time server setup (already done on 14 Dec 2026)
 
@@ -53,12 +53,10 @@ Run from the repo root on the laptop:
 
 ```bash
 scp -i .exclude/user-key.pem -r infra/deploy ubuntu@<host>:/tmp/au-deploy
-scp -i .exclude/user-key.pem .exclude/au-deploy-key.pub ubuntu@<host>:/tmp/au-deploy/deploy_key.pub
-ssh -i .exclude/user-key.pem ubuntu@<host> \
-  'sudo bash /tmp/au-deploy/bootstrap.sh /tmp/au-deploy/deploy_key.pub'
+ssh -i .exclude/user-key.pem ubuntu@<host> 'sudo bash /tmp/au-deploy/bootstrap.sh'
 ```
 
-`bootstrap.sh` installs Nginx, certbot, uv and Python 3.12. It also adds 2 GB of swap, creates `saathi`, and installs the systemd units and the Nginx site. Running it again is safe. Run it again after changing a systemd unit. Once certbot has added TLS to the Nginx site, `bootstrap.sh` leaves the site alone: change it by hand on the server, then copy the result back to `infra/deploy/nginx/`.
+`bootstrap.sh` installs Nginx, certbot, uv and Python 3.12. It also adds 2 GB of swap, creates the app folder for `ubuntu`, and installs the systemd units and the Nginx site. Running it again is safe. Run it again after changing a systemd unit. Once certbot has added TLS to the Nginx site, `bootstrap.sh` leaves the site alone: change it by hand on the server, then copy the result back to `infra/deploy/nginx/`.
 
 ### The server's `.env`
 
@@ -71,7 +69,7 @@ It is copied once by hand, never by CI. It is your laptop `.env` with these chan
 | `CONSOLE_PASSWORD` | Set. The current value is in `.exclude/console-password.txt` on the laptop |
 | `BANK_SERVICE_URL` | Not needed. The agent's unit sets `http://127.0.0.1:8001` |
 
-To change a value, edit `/opt/au-saathi/app/.env` on the server as `saathi`, then restart both services.
+To change a value, edit `/opt/au-saathi/app/.env` on the server, then restart both services.
 
 ## TLS
 

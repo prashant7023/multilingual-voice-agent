@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on the server as `saathi` after CI has copied the code to /opt/au-saathi/app.
+# Runs on the server as `ubuntu` after CI has copied the code to /opt/au-saathi/app.
 # Installs the locked dependencies, restarts the bank then the agent, and waits for both
 # to answer. A restart drops a call in progress, so deploy between calls.
 set -euo pipefail
