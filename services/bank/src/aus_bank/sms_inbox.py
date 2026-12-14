@@ -30,6 +30,11 @@ class SmsInbox:
         self._purge()
         return [m for m in self._messages if cif_id is None or m.cif_id == cif_id]
 
+    def clear(self, cif_ids: tuple[str, ...]) -> int:
+        before = len(self._messages)
+        self._messages = [m for m in self._messages if m.cif_id not in cif_ids]
+        return before - len(self._messages)
+
     def _purge(self) -> None:
         now = time.time()
         self._messages = [m for m in self._messages if m.expires > now]

@@ -5,7 +5,7 @@ from openpyxl import load_workbook
 from aus_bank.security.pii import PiiKeys
 from aus_mockdata import spec
 from aus_mockdata.bank import generate
-from aus_mockdata.loader import COLUMNS, LOAD_ORDER, build_rows
+from aus_mockdata.loader import COLUMNS, LOAD_ORDER, baseline_rows, build_rows
 from aus_mockdata.reader import read_workbook
 from aus_mockdata.workbook import write_workbook
 
@@ -49,3 +49,16 @@ def test_loader_rows_encrypt_pii_and_map_card_types(workbook):
     assert {r[6] for r in rows["transactions"]} == {
         "savings", "fixed_deposit", "loan", "credit_card"
     }  # fmt: skip
+
+
+def test_reset_baseline_is_every_card_as_loaded(workbook):
+    keys = PiiKeys(hash_key=b"k", fernet_key=Fernet.generate_key())
+    rows = build_rows(workbook, keys)
+    base = {r[0]: r for r in baseline_rows(rows)}
+    assert len(base) == len(rows["debit_cards"]) + len(rows["credit_cards"])
+    debit = dict(zip(COLUMNS["debit_cards"], rows["debit_cards"][0], strict=True))
+    channels = (debit["ecom_on"], debit["pos_on"], debit["atm_on"])
+    assert base[debit["card_id"]] == (debit["card_id"], "debit", debit["status"], *channels)
+    credit = dict(zip(COLUMNS["credit_cards"], rows["credit_cards"][0], strict=True))
+    assert base[credit["card_id"]] == (credit["card_id"], "credit", credit["status"],
+                                       None, None, None)  # fmt: skip

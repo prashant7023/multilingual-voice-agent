@@ -1,8 +1,8 @@
 """Point the Plivo number at AU Saathi, and put it back afterwards.
 
     uv run poe plivo-link                 # dry run: shows what would change, changes nothing
-    uv run poe plivo-link -- --yes        # create/update the AU Saathi application, link the number
-    uv run poe plivo-link -- --restore --yes   # relink the number to the application it had before
+    uv run poe plivo-link --yes           # create/update the AU Saathi application, link the number
+    uv run poe plivo-link --restore --yes      # relink the number to the application it had before
 
 The number's previous application is saved to .plivo-previous-app (git-ignored) before any
 change, so --restore can put it back exactly.

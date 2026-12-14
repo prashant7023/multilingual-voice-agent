@@ -1,9 +1,9 @@
-"""Demo controls: phone binding, simulated SMS inbox, fault injection."""
+"""Demo controls: phone binding, simulated SMS inbox, fault injection, demo reset."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from aus_bank import faults
+from aus_bank import demo_reset, faults
 from aus_bank.api.deps import DbDep, KeysDep, PolicyDep, require_console_access
 from aus_bank.security.pii import InvalidMobile, normalise_mobile
 from aus_bank.sms_inbox import inbox
@@ -27,6 +27,27 @@ async def set_fault(body: FaultRequest) -> dict:
         )
     )
     return {"fault": body.model_dump()}
+
+
+@router.get("/faults")
+async def get_fault() -> dict:
+    plan = faults.current_fault()
+    active = plan.mode is not faults.FaultMode.NONE and plan.remaining > 0
+    return {"fault": {"mode": plan.mode.value, "tool": plan.tool and plan.tool.value,
+                      "remaining": plan.remaining, "delay_seconds": plan.delay_seconds}
+            if active else None}  # fmt: skip
+
+
+@router.get("/customers")
+async def demo_customers(db: DbDep) -> list[dict]:
+    """The demo customers a phone can be linked to (synthetic; they hold every product)."""
+    async with db.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT cif_id, first_name, preferred_language FROM bank.customers"
+            " WHERE cif_id = ANY($1) ORDER BY cif_id",
+            list(demo_reset.DEMO_CIFS),
+        )
+    return [dict(r) for r in rows]
 
 
 @router.delete("/faults")
@@ -64,6 +85,35 @@ async def bind_phone(body: BindingRequest, db: DbDep, keys: KeysDep, policy: Pol
     return {"bound": f"XXXXXX{mobile[-4:]}", "cif_id": body.cif_id, "minutes": minutes}
 
 
+@router.get("/bindings")
+async def list_bindings(db: DbDep) -> list[dict]:
+    """Live bindings, phone masked to its last 4 digits."""
+    async with db.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT phone_last4, cif_id, expires_at FROM control.demo_bindings"
+            " WHERE expires_at > now() ORDER BY created_at DESC"
+        )
+    return [{"phone": f"XXXXXX{r['phone_last4']}", "cif_id": r["cif_id"],
+             "expires_at": r["expires_at"].isoformat()} for r in rows]  # fmt: skip
+
+
+class UnbindRequest(BaseModel):
+    phone: str
+
+
+@router.post("/bindings/remove")
+async def unbind_phone(body: UnbindRequest, db: DbDep, keys: KeysDep) -> dict:
+    try:
+        mobile = normalise_mobile(body.phone)
+    except InvalidMobile:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "not an Indian mobile") from None
+    async with db.acquire() as conn:
+        done = await conn.execute(
+            "DELETE FROM control.demo_bindings WHERE phone_hash = $1", keys.mobile_hash(mobile)
+        )
+    return {"removed": done.endswith(" 1"), "phone": f"XXXXXX{mobile[-4:]}"}
+
+
 @router.get("/sms")
 async def sms_inbox(db: DbDep, cif_id: str | None = None) -> list[dict]:
     """Simulated SMS: one-time codes (in memory, until they expire) and card confirmations."""
@@ -79,7 +129,30 @@ async def sms_inbox(db: DbDep, cif_id: str | None = None) -> list[dict]:
     return sorted(otps + [dict(r) for r in rows], key=lambda m: -float(m["sent_at"]))
 
 
+@router.get("/reset")
+async def reset_preview(db: DbDep) -> dict:
+    """How the demo customers differ from the loaded data. Changes nothing."""
+    return await demo_reset.demo_state(db)
+
+
+class ResetRequest(BaseModel):
+    unlink_phones: bool = False
+    force: bool = False  # reset even while a call on a demo customer is in progress
+
+
 @router.post("/reset")
-async def reset() -> dict:
-    """Reloading data needs the admin role; run `uv run poe data-load` instead."""
-    raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "run: uv run poe data-load")
+async def reset(body: ResetRequest, db: DbDep) -> dict:
+    """Put the demo customers back as loaded: cards, locks, read-backs, codes, SMS, fault.
+    A full reload of all bank data still needs the admin role: `uv run poe data-load`."""
+    try:
+        return await demo_reset.reset_demo_customers(
+            db, unlink_phones=body.unlink_phones, force=body.force
+        )
+    except demo_reset.NoBaseline:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "no card baseline yet: run uv run poe data-baseline"
+        ) from None
+    except demo_reset.CallInProgress as e:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"a call is in progress on a demo customer ({e.args[0]})"
+        ) from None

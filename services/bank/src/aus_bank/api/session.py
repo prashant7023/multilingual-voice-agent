@@ -1,5 +1,6 @@
 """Session lifecycle and keypad input, called by the agent's telephony code (not the LLM)."""
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -9,6 +10,7 @@ from aus_bank.api.deps import (
     DbDep,
     KeysDep,
     KnowledgeDep,
+    LiveDep,
     PolicyDep,
     SessionsDep,
     SettingsDep,
@@ -16,8 +18,10 @@ from aus_bank.api.deps import (
 )
 from aus_bank.control import phrases, verification
 from aus_bank.control.gateway import build_context
+from aus_bank.control.masking import mask_text
 from aus_bank.telephony import plivo
 from aus_bank.telephony.routing import desk_number
+from aus_bank.web_calls import desk as web_calls
 from aus_shared.api import (
     AgentEventRequest,
     DialResultRequest,
@@ -30,10 +34,12 @@ from aus_shared.api import (
     TransferLineResponse,
     TransferTarget,
     TurnEvidence,
+    TurnRequest,
+    WebClaimRequest,
 )
 from aus_shared.banking import Department
 from aus_shared.envelope import ResultStatus
-from aus_shared.events import Actor, EventType
+from aus_shared.events import Actor, CallChannel, EventType
 
 router = APIRouter(prefix="/session", tags=["session"], dependencies=[Depends(require_agent_token)])
 
@@ -43,6 +49,14 @@ async def start(body: SessionStartRequest, sessions: SessionsDep) -> SessionStar
     """The caller number comes from the telephony Answer URL. The response says only whether the
     caller was recognised, never who."""
     return await sessions.start(body)
+
+
+@router.post("/web-claim", status_code=status.HTTP_204_NO_CONTENT)
+async def web_claim(body: WebClaimRequest) -> None:
+    """A browser opened the agent's audio socket with a demo page ticket. Valid once, within a
+    minute of issue; the session that follows is recognised from the ticket."""
+    if not web_calls.claim(body.call_id, body.token):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "no such ticket, or already used")
 
 
 @router.post("/end", status_code=status.HTTP_204_NO_CONTENT)
@@ -68,6 +82,27 @@ async def agent_event(body: AgentEventRequest, sessions: SessionsDep, audit: Aud
         audit.write_later(session.interaction_id, **event)
     else:
         await audit.write(session.interaction_id, **event)
+
+
+@router.post("/turn", status_code=status.HTTP_204_NO_CONTENT)
+async def turn(body: TurnRequest, sessions: SessionsDep, db: DbDep, live: LiveDep) -> None:
+    """A transcript line for the console. Caller text is masked again here (defence in depth:
+    no run of 5 or more digits is stored)."""
+    session = await sessions.get(body.call_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no live session for this call")
+    text = mask_text(body.text) if body.speaker == "caller" else body.text
+    stage = json.dumps(body.stage_ms) if body.stage_ms else None
+    async with db.acquire() as conn:
+        row = await conn.fetchrow(
+            "INSERT INTO audit.turns (interaction_id, seq, speaker, text_redacted, language,"
+            " stage_ms) SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5::jsonb"
+            " FROM audit.turns WHERE interaction_id = $1 RETURNING seq, ts",
+            session.interaction_id, body.speaker, text, body.language, stage,
+        )  # fmt: skip
+    live.publish({"kind": "turn", "interaction_id": session.interaction_id, "seq": row["seq"],
+                  "ts": row["ts"].isoformat(), "speaker": body.speaker, "text": text,
+                  "language": body.language, "stage_ms": body.stage_ms})  # fmt: skip
 
 
 @router.post("/keypad", response_model=KeypadResponse)
@@ -132,6 +167,22 @@ async def transfer_line(
     if handoff is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "no transfer was requested on this call")
     department = handoff["department"]
+    hindi = (body.language or session.reply_language or "").lower().startswith("hi")
+    if session.channel == CallChannel.BROWSER.value:
+        # The demo page: no phone line to move. The handoff waits on the desk as a callback.
+        await audit.write(
+            session.interaction_id,
+            actor=Actor.CONTROL,
+            type=EventType.TRANSFER_STARTED,
+            auth_level=int(session.auth_level),
+            result_summary={"stage": "desk_callback", "department": department},
+        )
+        async with db.acquire() as conn:
+            await conn.execute(
+                "UPDATE control.handoffs SET status = 'callback' WHERE handoff_id = $1",
+                handoff["handoff_id"],
+            )
+        return TransferLineResponse(moved=False, say=phrases.browser_handoff(hindi))
     token = settings.plivo_auth_token.get_secret_value()
     base = settings.public_base_url.rstrip("/")
     problem = None
@@ -171,7 +222,6 @@ async def transfer_line(
             "UPDATE control.handoffs SET status = 'callback' WHERE handoff_id = $1",
             handoff["handoff_id"],
         )
-    hindi = (body.language or session.reply_language or "").lower().startswith("hi")
     return TransferLineResponse(moved=False, say=phrases.desk_unreachable(hindi))
 
 

@@ -2,6 +2,7 @@
 
 uv run aus-mockdata generate   write data/raw/mock_au_core_banking.xlsx
 uv run aus-mockdata load       load the workbook into Supabase (replaces bank data)
+uv run aus-mockdata baseline   rewrite only the card baseline the console's demo reset uses
 uv run aus-mockdata kb         build kb/built/ from kb/source/
 uv run aus-mockdata all        all three
 """
@@ -30,6 +31,12 @@ def cmd_load() -> None:
     print("Loaded into Supabase: " + ", ".join(f"{k} {v}" for k, v in asdict(report).items()))
 
 
+def cmd_baseline() -> None:
+    from aus_mockdata.loader import refresh_baseline
+
+    print(f"Card baseline rewritten from the workbook: {asyncio.run(refresh_baseline())} cards")
+
+
 def cmd_kb() -> None:
     from aus_mockdata.kb import build
 
@@ -39,7 +46,7 @@ def cmd_kb() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="aus-mockdata", description="SIMULATED data tools")
-    parser.add_argument("command", choices=["generate", "load", "kb", "all"])
+    parser.add_argument("command", choices=["generate", "load", "baseline", "kb", "all"])
     args = parser.parse_args()
     if args.command in ("generate", "all"):
         cmd_generate()
@@ -47,6 +54,8 @@ def main() -> None:
         cmd_kb()
     if args.command in ("load", "all"):
         cmd_load()
+    if args.command == "baseline":
+        cmd_baseline()
 
 
 if __name__ == "__main__":

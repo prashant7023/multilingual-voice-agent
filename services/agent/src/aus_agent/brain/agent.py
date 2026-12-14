@@ -115,7 +115,17 @@ class TextAgent:
             disposition = (
                 Disposition.TRANSFERRED if self.state.transfer_requested else (Disposition.ANSWERED)
             )
-        await self.bank.end_session(self.call_id, disposition)
+        # The transcript goes to the console at the end, so it never slows a measured turn.
+        for t in self.turns:
+            if t.caller:
+                await self.bank.turn(self.call_id, "caller", t.caller)
+            elif t.keypad:
+                await self.bank.turn(self.call_id, "caller", "(keypad entry)")
+            if t.reply:
+                await self.bank.turn(self.call_id, "agent", t.reply)
+        await self.bank.end_session(
+            self.call_id, disposition, languages=sorted(self.lang.seen or {self.lang.current.value})
+        )
 
     # --- caller input ----------------------------------------------------------
     async def say(self, text: str) -> str:

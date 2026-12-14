@@ -31,6 +31,13 @@ class SessionStartRequest(BaseModel):
     channel: CallChannel = CallChannel.PHONE
 
 
+class WebClaimRequest(BaseModel):
+    """The agent claims a demo page ticket before it opens the pipeline (once per ticket)."""
+
+    call_id: str
+    token: str
+
+
 class SessionStartResponse(BaseModel):
     interaction_id: str
     recognised: bool  # the LLM learns only this, never who
@@ -40,6 +47,21 @@ class SessionStartResponse(BaseModel):
 class SessionEndRequest(BaseModel):
     call_id: str
     disposition: Disposition
+    # Measured by the agent, for the interaction record. All optional (text mode has none).
+    first_response_ms: int | None = None
+    latency: dict[str, float] = Field(default_factory=dict)  # p50, p95, max (ms), turns
+    languages: list[str] = Field(default_factory=list)
+
+
+class TurnRequest(BaseModel):
+    """One redacted transcript line for the console. Caller lines come after input redaction;
+    agent lines are what was sent to text-to-speech. Keypad digits are never turns."""
+
+    call_id: str
+    speaker: Literal["caller", "agent"]
+    text: str = Field(max_length=2000)
+    language: str | None = None
+    stage_ms: dict[str, float] = Field(default_factory=dict)  # e.g. user_to_bot
 
 
 class KeypadRequest(BaseModel):

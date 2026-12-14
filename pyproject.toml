@@ -52,11 +52,15 @@ db-current = { cmd = "alembic -c services/bank/alembic.ini current", help = "Sho
 db-new = { cmd = "alembic -c services/bank/alembic.ini revision -m", help = "New migration: poe db-new \"message\"" }
 data-generate = { cmd = "aus-mockdata generate", help = "Write data/raw/mock_au_core_banking.xlsx (SIMULATED)" }
 data-load = { cmd = "aus-mockdata load", help = "Replace all bank data in Supabase with the workbook" }
+data-baseline = { cmd = "aus-mockdata baseline", help = "Rewrite only the card baseline the console demo reset restores" }
 kb-build = { cmd = "aus-mockdata kb", help = "Build kb/built/ from kb/source/" }
 data = { cmd = "aus-mockdata all", help = "Generate, build the knowledge base, and load" }
 chat = { cmd = "aus-chat", help = "Text chat with the agent (bank runs in-process)" }
 voice = { cmd = "python -m aus_evals.voice_dev", help = "Voice call in the browser at http://localhost:7860/client" }
 voice-sim = { cmd = "python -m aus_evals.plivo_sim.run", help = "Scripted phone call through the real voice pipeline (no phone)" }
+console-build = { shell = "cd services/console && npm install --no-audit --no-fund && npm run build", help = "Build the ops console front end (served by the bank at /app)" }
+console-dev = { shell = "cd services/console && npm run dev", help = "Console with hot reload on :5173 (needs poe phone or poe voice running)" }
+bind-phone = { cmd = "python -m aus_evals.bind_phone", help = "Link a real phone to a demo customer (--last-caller, --list, --remove)" }
 phone = { cmd = "python -m aus_evals.phone_dev", help = "Phone endpoint on :8000 for a real call (run ngrok http 8000 too)" }
 plivo-link = { cmd = "python -m aus_evals.plivo_link", help = "Point the Plivo number at AU Saathi (dry run unless --yes)" }
 voices = { cmd = "python -m aus_evals.voices", help = "Write sample audio in several Sarvam voices to evals/audio/voices/" }

@@ -19,6 +19,7 @@ from aus_agent.config import get_settings
 from aus_agent.server import app as agent_app
 from aus_evals.local import card_state, customers, local_bank, restore
 from aus_evals.plivo_sim.sim import PhoneSim
+from aus_shared.events import CallChannel
 
 PORT = 8765
 SCRIPTS = {
@@ -42,6 +43,7 @@ async def main_async(args: argparse.Namespace) -> int:
     await asyncio.to_thread(restore, [args.customer])
     async with local_bank() as bank:
         agent_app.state.bank = bank
+        agent_app.state.call_channel = CallChannel.EVAL_AUDIO  # recorded as eval traffic
         server = uvicorn.Server(uvicorn.Config(agent_app, port=PORT, log_level="warning",
                                                ws="websockets"))  # fmt: skip
         serve = asyncio.create_task(server.serve())

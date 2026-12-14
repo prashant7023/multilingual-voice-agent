@@ -1,0 +1,29 @@
+# Agent service: Plivo answer URL, the call audio WebSocket and the voice pipeline.
+# Listens on localhost only; Nginx forwards /plivo/* to it. It reaches the bank on localhost.
+[Unit]
+Description=AU Saathi agent service
+After=network-online.target au-bank.service
+Wants=network-online.target au-bank.service
+
+[Service]
+User=saathi
+Group=saathi
+WorkingDirectory=/opt/au-saathi/app
+Environment=PYTHONUNBUFFERED=1
+# Overrides the laptop value in .env: on the server the bank is always on localhost.
+Environment=BANK_SERVICE_URL=http://127.0.0.1:8001
+ExecStart=/opt/au-saathi/app/.venv/bin/uvicorn aus_agent.server:app \
+    --host 127.0.0.1 --port 8000 --ws websockets \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1 \
+    --no-server-header
+Restart=on-failure
+RestartSec=3
+# Let a call in progress finish its goodbye before the process is killed.
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

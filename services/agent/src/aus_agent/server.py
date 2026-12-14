@@ -9,12 +9,14 @@ Vobiz speak the same protocol):
      called first and the stream closed after (auto_hang_up=False).
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import Response
 from loguru import logger
+from pipecat.frames.frames import EndFrame
 from pipecat.runner.utils import parse_telephony_websocket
 from pipecat.serializers.plivo import PlivoFrameSerializer
 from pipecat.transports.websocket.fastapi import (
@@ -118,6 +120,54 @@ async def plivo_dial_status(request: Request) -> Response:
     return _xml(after_dial_xml(answered=status.lower() == "completed"))
 
 
+@app.websocket("/web/ws")
+async def web_ws(websocket: WebSocket, call: str = "", t: str = "") -> None:
+    """A call from the public demo page. The browser speaks the same streaming protocol as
+    Plivo (8 kHz mu-law, `media`, `dtmf`, `stop` in; `playAudio`, `clearAudio` out), so the
+    call runs through exactly the phone pipeline. The bank issued the ticket (`call`, `t`) and
+    recognises the caller from it; we only claim it. The call is cut at WEB_CALL_SECONDS."""
+    bank = websocket.app.state.bank
+    if not call or not t or not await bank.claim_web_call(call, t):
+        await websocket.close(code=1008)  # policy violation: no valid ticket
+        return
+    await websocket.accept()
+    _, call_data = await parse_telephony_websocket(websocket)
+    if call_data.get("call_id") != call:
+        await websocket.close(code=1008)
+        return
+    transport = FastAPIWebsocketTransport(
+        websocket=websocket,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            serializer=PlivoFrameSerializer(
+                stream_id=call_data["stream_id"],
+                call_id=call,
+                params=PlivoFrameSerializer.InputParams(auto_hang_up=False),
+            ),
+        ),
+    )
+    voice = VoiceCall(bank, get_settings(), call, None, CallChannel.BROWSER,
+                      sample_rate=PHONE_SAMPLE_RATE)  # fmt: skip
+    limit = asyncio.create_task(_time_limit(voice))
+    try:
+        await run_call(voice, transport)
+    finally:
+        limit.cancel()
+
+
+WEB_CALL_SECONDS = 300  # the bank's ticket allows the same (aus_bank.web_calls.MAX_SECONDS)
+
+
+async def _time_limit(voice: VoiceCall) -> None:
+    await asyncio.sleep(WEB_CALL_SECONDS)
+    worker = getattr(voice, "worker", None)
+    if worker is not None and not worker.has_finished():
+        logger.info(f"Call {voice.call_id}: demo page time limit reached; hanging up")
+        await worker.queue_frame(EndFrame())
+
+
 @app.websocket("/plivo/ws")
 async def plivo_ws(websocket: WebSocket) -> None:
     await websocket.accept()
@@ -146,7 +196,8 @@ async def plivo_ws(websocket: WebSocket) -> None:
         s,
         call_id,
         info.caller_number if info else None,
-        CallChannel.PHONE,
+        # The Plivo simulator sets this, so its calls are recorded as eval traffic.
+        getattr(websocket.app.state, "call_channel", None) or CallChannel.PHONE,
         sample_rate=PHONE_SAMPLE_RATE,
     )
     await run_call(call, transport)
