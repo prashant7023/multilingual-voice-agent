@@ -170,6 +170,25 @@ p {
   display: grid;
   gap: 2px;
 }
+.nav-out {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+}
+.nav-label {
+  padding: 0 var(--s3) var(--s2);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.nav a .out {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+.entry-note {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
 .nav a {
   display: flex;
   align-items: center;
@@ -1062,6 +1081,7 @@ th.num {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
 }
 .site-link:hover {
   color: var(--ink);
