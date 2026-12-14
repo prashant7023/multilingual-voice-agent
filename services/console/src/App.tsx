@@ -1,4 +1,4 @@
-import { BarChart3, Headset, ListOrdered, Menu, Radio, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, Headset, Home as HomeIcon, ListOrdered, Menu, PhoneCall, Radio, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, AuthRequired } from "./api";
 import { since } from "./format";
@@ -102,7 +102,7 @@ function Shell() {
       </header>
 
       <nav id="rail" className={menu ? "rail open" : "rail"} aria-label="Console">
-        <a className="brand" href="#/">
+        <a className="brand" href="#/live">
           <VoiceOrb size={32} />
           <span className="brand-text">
             <span className="brand-name">AU Saathi</span>
@@ -117,6 +117,20 @@ function Shell() {
               {page === "desk" && waiting > 0 && <span className="count" aria-label={`${waiting} waiting`}>{waiting}</span>}
             </a>
           ))}
+        </div>
+        {/* The public pages, each in its own tab so the console keeps running here. */}
+        <div className="nav nav-out" aria-label="Public site">
+          <span className="nav-label">Public site</span>
+          <a href="#/" target="_blank" rel="noopener">
+            <HomeIcon size={18} aria-hidden />
+            Home page
+            <ArrowUpRight size={14} className="out" aria-hidden />
+          </a>
+          <a href="#/try" target="_blank" rel="noopener">
+            <PhoneCall size={18} aria-hidden />
+            Make a test call
+            <ArrowUpRight size={14} className="out" aria-hidden />
+          </a>
         </div>
         <div className="rail-foot">
           <span className="simulated">Simulated data</span>

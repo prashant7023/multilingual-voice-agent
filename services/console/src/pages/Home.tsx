@@ -1,4 +1,4 @@
-import { ArrowRight, PhoneCall } from "lucide-react";
+import { ArrowRight, ArrowUpRight, PhoneCall } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, tryApi, type DemoCustomer } from "../api";
 import { SiteBar } from "../site/SiteBar";
@@ -138,8 +138,9 @@ export function Home() {
           AU Saathi is a prototype built for the AUreka hackathon. It is not a service of AU Small Finance Bank. Every
           customer, account and card here is synthetic.
         </p>
-        <a className="site-link" href="#/live">
+        <a className="site-link" href="#/live" target="_blank" rel="noopener">
           Bank team console
+          <ArrowUpRight size={14} aria-hidden />
         </a>
       </footer>
     </div>
@@ -186,13 +187,23 @@ function TeamEntry() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       await api.login(password);
-      location.hash = "#/live";
+      // The console gets its own tab; this page stays for test calls. If the browser blocks
+      // the new tab, open the console here instead.
+      const tab = window.open(`${location.pathname}#/live`, "_blank");
+      if (tab) {
+        tab.opener = null;
+        setPassword("");
+        setOpened(true);
+      } else {
+        location.hash = "#/live";
+      }
     } catch {
       setError("That password is not right.");
     } finally {
@@ -209,6 +220,11 @@ function TeamEntry() {
       {error && (
         <p className="error-line" role="alert">
           {error}
+        </p>
+      )}
+      {opened && (
+        <p className="entry-note" role="status">
+          The console is open in a new tab. This page stays here for test calls.
         </p>
       )}
       <button className="btn primary big" type="submit" disabled={!password || busy}>
