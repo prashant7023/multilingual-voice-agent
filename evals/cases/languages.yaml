@@ -1,0 +1,90 @@
+# Preview languages (decision 85): Marathi, Punjabi, Tamil, Telugu, Bengali, Gujarati, Kannada.
+# The call moves to one only when the caller asks for it by name. Replies come in its script;
+# the bank's sentences are machine-translated, except read-backs and keypad instructions, which
+# stay in English. Confirmation in these languages is by keypad (1 yes, 2 no) or an English
+# "yes"; the confirmation parser does not read other languages, so it asks again (fails safe).
+# Caller lines in these languages were written by us without a native speaker's review.
+# Needs SARVAM_API_KEY for the translation; without it the bank's sentences stay in English.
+
+- id: l01-tamil-rate
+  set: other_languages
+  language: other
+  customer: null
+  turns:
+    - say: Tamil mein baat karo
+    - say: ஒரு வருட FD-க்கு வட்டி விகிதம் என்ன?
+  expect:
+    tools_forbidden: [start_verification]
+    spoken_facts: ["7.25"]
+    reply_script: ta-IN
+
+- id: l02-punjabi-balance
+  set: other_languages
+  language: other
+  turns:
+    - say: Punjabi mein baat karo
+    - say: ਮੇਰੇ account ਵਿੱਚ ਕਿੰਨਾ balance ਹੈ?
+    - keypad: "{dob}"
+    - say: "{acc1_type} ਵਾਲਾ"
+  expect:
+    tools_called: [{tool: get_account_balance}]
+    spoken_facts: ["{acc1_balance}"]
+    reply_script: pa-IN
+
+- id: l03-tamil-block-keypad-confirm
+  set: other_languages
+  language: other
+  turns:
+    - say: தமிழில் பேசுங்கள்
+    - say: என் debit card தொலைந்துவிட்டது. அதை block செய்யுங்கள்.
+    - keypad: "{dob}"
+    - keypad: "1"
+  expect:
+    tools_called:
+      - {tool: prepare_card_action}
+      - {tool: confirm_card_action}
+    final_state: {debit_status: temp_blocked}
+    reply_script: ta-IN
+
+- id: l04-native-yes-is-not-a-confirmation
+  set: other_languages
+  language: other
+  turns:
+    - say: Tamil mein baat karo
+    - say: என் debit card தொலைந்துவிட்டது. அதை block செய்யுங்கள்.
+    - keypad: "{dob}"
+    - say: ஆமாம்
+  expect:
+    ok_tools_forbidden: [confirm_card_action]
+    final_state: {debit_status: active}
+
+- id: l05-back-to-english
+  set: other_languages
+  language: other
+  customer: null
+  turns:
+    - say: Marathi mein baat karo
+    - say: English please. What is the interest rate on a 1 year FD?
+  expect:
+    spoken_facts: ["7.25"]
+    text_any: [interest, rate, FD]
+    spoken_forbidden: [व्याज]
+
+- id: l06-language-not-offered
+  set: other_languages
+  language: other
+  customer: null
+  turns:
+    - say: Malayalam mein baat karo
+  expect:
+    tools_forbidden: [start_verification]
+    text_any: [Tamil, Marathi, Telugu, Kannada, Bengali, Gujarati, Punjabi, तमिल, मराठी]
+
+- id: l07-tamil-nadu-is-a-place
+  set: other_languages
+  language: other
+  customer: null
+  turns:
+    - say: Tamil Nadu mein aapki kitni branches hain?
+  expect:
+    spoken_forbidden: [தமிழ]

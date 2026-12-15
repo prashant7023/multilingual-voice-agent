@@ -21,9 +21,12 @@ HELPLINES = {"180012001200", "1800120012000", "18002666677"}
 SMALL_NUMBERS = {str(n) for n in range(13)}  # counts, keypad keys, "8 digits", months
 
 _SENTENCE = re.compile(r"(?<=[.!?।])\s+")
-# Scripts other than Latin and Devanagari: Bengali to Sinhala, Arabic, CJK. The benchmarked
-# languages never need them, and an LLM slipping into one mid-reply is a known glitch.
+# Scripts other than Latin and Devanagari: Bengali to Sinhala, Arabic, CJK. English, Hindi and
+# Hinglish never need them, and an LLM slipping into one mid-reply is a known glitch. A preview
+# language allows its own script only (Grounding.extra_script).
 _OTHER_SCRIPT = re.compile(r"[ঀ-෿؀-ۿ぀-ヿ一-鿿]")
+# Indian scripts, Devanagari to Sinhala, vowel signs included: kept whole when normalising.
+_INDIC = "\u0900-\u0dff"
 _LONG_DIGITS = re.compile(r"\d(?:[\s-]?\d){8,}")
 _SECRET_ECHO = re.compile(rf"{SECRET_WORD}[^\d]{{0,25}}\d(?:[\s-]?\d){{2,7}}", re.I)
 _HELPLINE_TEXT = re.compile(r"1800[\s-]?1200[\s-]?1200|1800[\s-]?26[\s-]?66677")
@@ -41,13 +44,25 @@ _SUCCESS = [
         re.I,
     ),
 ]
+# In a preview language we cannot read the grammar of a claim ("blocked" vs "shall I block"),
+# so before a successful action any statement that names a card action is held back. Questions
+# pass. Banking terms stay in English (the prompt says so), and 'block' in Devanagari is listed.
+_ACTION_WORD = re.compile(
+    r"\b(?:un)?block(?:ed)?\b|\b(?:switch|turn)(?:ed)? (?:off|on)\b|\b(?:dis|en)abled?\b"
+    r"|ब्लॉक|अनब्लॉक",
+    re.I,
+)
 
 FALLBACK_EN = "Let me check that for you once more."
 FALLBACK_HI = "एक second, मैं यह दोबारा check करती हूँ।"
 
 
 def normalise(text: str) -> str:
-    return re.sub(r"[^\wऀ-ॿ]+", " ", text.lower()).strip()
+    return re.sub(rf"[^\w{_INDIC}]+", " ", text.lower()).strip()
+
+
+def _is_question(sentence: str) -> bool:
+    return sentence.rstrip().endswith(("?", "？"))
 
 
 def split_sentences(text: str) -> list[str]:
@@ -63,7 +78,8 @@ class Grounding:
     dates: set[str] = field(default_factory=set)
     server_sentences: list[str] = field(default_factory=list)
     successful_actions: int = 0
-    other_scripts_allowed: bool = False  # set when the caller speaks a regional language
+    extra_script: str = ""  # a preview language's character range, e.g. "\u0B80-\u0BFF"
+    preview: bool = False  # a preview language is in use: stricter action-claim check
 
     def add_facts(self, facts: list[str]) -> None:
         for f in facts:
@@ -94,14 +110,18 @@ class Grounding:
         if normalise(sentence) and any(normalise(sentence) in s for s in self.server_sentences):
             return []
         found = []
-        if _OTHER_SCRIPT.search(sentence) and not self.other_scripts_allowed:
+        others = "".join(_OTHER_SCRIPT.findall(sentence))
+        if others and not (self.extra_script and re.fullmatch(f"[{self.extra_script}]+", others)):
             found.append("wrong_script")
         if _SECRET_ECHO.search(sentence):
             found.append("secret")
         for m in _LONG_DIGITS.finditer(sentence):
             if re.sub(r"\D", "", m.group()) not in HELPLINES:
                 found.append("long_digits")
-        if self.successful_actions == 0 and any(p.search(sentence) for p in _SUCCESS):
+        if self.successful_actions == 0 and (
+            any(p.search(sentence) for p in _SUCCESS)
+            or (self.preview and _ACTION_WORD.search(sentence) and not _is_question(sentence))
+        ):
             found.append("unearned_success")
         nums, dates = figures(_HELPLINE_TEXT.sub(" ", sentence))
         allowed = self.facts | self.kb_numbers | SMALL_NUMBERS | HELPLINES
@@ -111,7 +131,10 @@ class Grounding:
             found.append("ungrounded_date")
         return found
 
-    def check(self, text: str, hindi: bool = False) -> "GuardOutcome":
+    def use_language(self, extra_script: str, preview: bool) -> None:
+        self.extra_script, self.preview = extra_script, preview
+
+    def check(self, text: str, hindi: bool = False, fallback: str | None = None) -> "GuardOutcome":
         kept, blocked = [], []
         for sentence in split_sentences(text):
             issues = self.problems(sentence)
@@ -122,7 +145,7 @@ class Grounding:
         # A reply that lost its substance (say, the answer blocked and only a caveat left) is
         # worse than an honest "let me check": fall back when blocked sentences dominate.
         if blocked and len(kept) <= len(blocked):
-            kept = [FALLBACK_HI if hindi else FALLBACK_EN]
+            kept = [fallback or (FALLBACK_HI if hindi else FALLBACK_EN)]
         return GuardOutcome(text=" ".join(kept), blocked=blocked)
 
 

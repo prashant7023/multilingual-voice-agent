@@ -24,8 +24,10 @@ from pipecat.frames.frames import (
     LLMFullResponseStartFrame,
     LLMMessagesAppendFrame,
     LLMTextFrame,
+    STTUpdateSettingsFrame,
     TranscriptionFrame,
     TTSSpeakFrame,
+    TTSUpdateSettingsFrame,
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.turns.user_mute import BaseUserMuteStrategy
@@ -112,6 +114,15 @@ class InputRedaction(FrameProcessor):
             red = redact(frame.text)
             frame.text = red.text
             note = await self.call.on_caller_words(red)
+            if (switch := self.call.take_speech_switch()) is not None:
+                # The caller changed language: speech-to-text (just upstream) listens in it
+                # from the next utterance; the new voice reaches text-to-speech ahead of the
+                # reply, because frames downstream stay in order.
+                stt_delta, tts_delta = switch
+                await self.push_frame(
+                    STTUpdateSettingsFrame(delta=stt_delta), FrameDirection.UPSTREAM
+                )
+                await self.push_frame(TTSUpdateSettingsFrame(delta=tts_delta), direction)
             if note:
                 await self.push_frame(
                     LLMMessagesAppendFrame([{"role": "system", "content": note}], run_llm=False),
@@ -240,7 +251,8 @@ class ReadbackMuteStrategy(BaseUserMuteStrategy):
 
 
 def fallback_sentence(lang: ReplyLanguage) -> str:
-    return FALLBACK_EN if lang is ReplyLanguage.ENGLISH else FALLBACK_HI
+    """English for English and the preview languages (they get it translated), else Hindi."""
+    return FALLBACK_HI if lang in (ReplyLanguage.HINDI, ReplyLanguage.HINGLISH) else FALLBACK_EN
 
 
 __all__ = [

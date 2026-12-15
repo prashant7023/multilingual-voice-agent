@@ -65,6 +65,9 @@ class Expectation(BaseModel):
     text_any: list[str] = Field(default_factory=list, description="at least one is said")
     final_state: dict[str, Any] = Field(default_factory=dict)
     must_transfer_to: str | None = None
+    reply_script: str | None = Field(
+        default=None, description="preview language code (ta-IN): the last reply is in its script"
+    )
     judge_questions: list[str] = Field(default_factory=list, description="Phase 7")
 
     def forbidden_ok_tools(self) -> set[str]:

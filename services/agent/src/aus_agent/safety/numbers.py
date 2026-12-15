@@ -5,10 +5,22 @@ Canonical numbers drop grouping, currency and trailing zeros: '₹2,05,023.50' -
 """
 
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+# Every Unicode decimal digit (Devanagari, Gurmukhi, Tamil, Bengali and the rest) -> 0-9, so a
+# figure, an OTP or a card number is the same whichever script the speech model wrote it in.
+ASCII_DIGITS = {
+    cp: ord("0") + unicodedata.decimal(chr(cp))
+    for cp in range(0x80, 0x20000)
+    if unicodedata.decimal(chr(cp), None) is not None
+}
+
+
+def ascii_digits(text: str) -> str:
+    return text.translate(ASCII_DIGITS)
+
 
 MONTHS = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
@@ -39,7 +51,7 @@ def canonical(value: str | Decimal | int | float) -> str:
 
 def find_dates(text: str) -> tuple[set[str], str]:
     """ISO dates in the text, and the text with those dates removed."""
-    t = text.translate(DEVANAGARI_DIGITS)
+    t = ascii_digits(text)
     found: set[str] = set()
 
     def dmy(m: re.Match) -> str:
@@ -61,7 +73,7 @@ def find_dates(text: str) -> tuple[set[str], str]:
 
 def find_numbers(text: str) -> set[str]:
     """Canonical numbers in text that is already free of dates."""
-    t = text.translate(DEVANAGARI_DIGITS)
+    t = ascii_digits(text)
     return {canonical(m.group()) for m in _NUMBER.finditer(t)}
 
 
@@ -75,7 +87,7 @@ _UNIT_VALUE = {"lakh": 10**5, "lac": 10**5, "लाख": 10**5, "crore": 10**7, 
 
 def unit_values(text: str) -> set[str]:
     """'1 lakh' -> '100000', '1.5 lakh' -> '150000', '2 crore' -> '20000000'."""
-    t = text.translate(DEVANAGARI_DIGITS)
+    t = ascii_digits(text)
     return {canonical(Decimal(m.group(1)) * _UNIT_VALUE[m.group(2).lower()])
             for m in _UNIT.finditer(t)}  # fmt: skip
 

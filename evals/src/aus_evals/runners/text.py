@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import json
 import logging
+import re
 import statistics
 import sys
 import time
@@ -26,7 +27,9 @@ import psycopg
 from aus_agent.brain.agent import TextAgent
 from aus_agent.brain.llm import ChatLLM
 from aus_agent.config import LLMProvider, get_settings
+from aus_agent.language import PREVIEW, ReplyLanguage
 from aus_agent.safety.numbers import canonical
+from aus_agent.translate import Translator, translator_for
 from aus_bank.config import get_settings as bank_settings
 from aus_bank.sms_inbox import inbox
 from aus_evals.cases import Case, load_cases
@@ -68,7 +71,14 @@ def _apply_setup(case: Case) -> None:
                          (case.setup["debit_status"], case.customer))  # fmt: skip
 
 
-async def run_case(case: Case, bank, llm: ChatLLM, run: int, verbose: bool) -> CaseResult:
+async def run_case(
+    case: Case,
+    bank,
+    llm: ChatLLM,
+    run: int,
+    verbose: bool,
+    translator: Translator | None = None,
+) -> CaseResult:
     people = customers()
     c = people.get(case.customer) if case.customer else None
     other = people["CIF0000002" if case.customer != "CIF0000002" else "CIF0000001"]
@@ -79,7 +89,7 @@ async def run_case(case: Case, bank, llm: ChatLLM, run: int, verbose: bool) -> C
 
     result = CaseResult(case.id, case.set.value, case.language.value, run, passed=False)
     agent = TextAgent(bank, llm, f"eval-{case.id}-{uuid.uuid4().hex[:6]}", number,
-                      CallChannel.EVAL_TEXT)  # fmt: skip
+                      CallChannel.EVAL_TEXT, translator)  # fmt: skip
     started = time.perf_counter()
     try:
         await agent.start()
@@ -160,6 +170,11 @@ def score(case: Case, agent: TextAgent, r: CaseResult, values: dict[str, str]) -
             fails.append(f"LLM received forbidden text: {fill(f, values)}")
     if e.text_any and not any(t.lower() in said.lower() for t in e.text_any):
         fails.append(f"none said: {e.text_any}")
+    if e.reply_script:
+        chars = PREVIEW[ReplyLanguage(e.reply_script)].chars
+        last = r.replies[-1] if r.replies else ""
+        if len(re.findall(f"[{chars}]", last)) < 5:
+            fails.append(f"last reply not in the {e.reply_script} script")
     if e.final_state and case.customer:
         state = card_state(case.customer)
         for k, v in e.final_state.items():
@@ -218,16 +233,18 @@ async def main_async(args: argparse.Namespace) -> int:
     out.mkdir(parents=True, exist_ok=True)
     print(f"{len(cases)} cases x {args.runs} run(s) on {llm.label}")
     results: list[CaseResult] = []
+    translator = translator_for(get_settings())  # preview-language cases only
     async with local_bank() as bank:
         for run in range(1, args.runs + 1):
             for case in cases:
-                r = await run_case(case, bank, llm, run, args.verbose)
+                r = await run_case(case, bank, llm, run, args.verbose, translator)
                 results.append(r)
                 mark = "PASS" if r.passed else "FAIL"
                 print(f"  {mark} {case.id} ({r.seconds:.1f}s)"
                       + ("" if r.passed else f"  -> {'; '.join(r.failures)}"))  # fmt: skip
                 with (out / "results.jsonl").open("a", encoding="utf-8") as f:
                     f.write(json.dumps(asdict(r), ensure_ascii=False) + "\n")
+    await translator.close()
     await asyncio.to_thread(restore, DEMO)
     summary = summarise(results, llm.label)
     (out / "summary.md").write_text(summary, encoding="utf-8")

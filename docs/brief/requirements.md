@@ -83,7 +83,7 @@ The brief's core intent: *this is not a voice-enabled FAQ*. The prototype must s
 | G1 | Use only the approved, mock or synthetic data provided; clearly identify simulated integrations | No real customer data anywhere; every synthetic field we add (for example a date of birth for verification) is listed and labelled | Data section in README | P0 |
 | G2 | Demo includes one informational request, one personalised request, one controlled action and one human transfer | Four scripted journeys plus one adversarial moment | Demo runbook; backup videos | P0 |
 | G3 | Small, reproducible benchmark across supported languages and MVP journeys, reporting scope, assumptions, measurements, failures and limitations | Eval harness with one command to reproduce; report with those five headings | `benchmark-report.md` generated from a run | P0 |
-| G4 | Other Indian languages (named in the overview, not in Task 1) | Best-effort tier beyond English, Hindi and Hinglish, reported separately | A small per-language smoke set | P2 |
+| G4 | Other Indian languages (named in the overview, not in Task 1) | Preview tier (decision 85): Marathi, Punjabi, Tamil, Telugu, Bengali, Gujarati and Kannada. The caller asks by name, or the bank's record names the language; speech, the voice's language and replies follow, in the same voice. Bank sentences are machine-translated; read-backs and keypad instructions stay in English; confirmation by keypad. Not Malayalam or Odia yet | Speech benchmark `evals/reports/stt-languages-2026-12-15.md`; text evals `evals/cases/languages.yaml` (set `other_languages`) | P2 |
 
 ## Reading between the lines
 
