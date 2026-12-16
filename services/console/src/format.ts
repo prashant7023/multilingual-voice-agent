@@ -9,6 +9,14 @@ const LANGUAGES: Record<string, string> = {
   hinglish: "Hinglish",
   en: "English",
   hi: "Hindi",
+  // Preview languages (decision 85)
+  "mr-IN": "Marathi",
+  "pa-IN": "Punjabi",
+  "ta-IN": "Tamil",
+  "te-IN": "Telugu",
+  "bn-IN": "Bengali",
+  "gu-IN": "Gujarati",
+  "kn-IN": "Kannada",
 };
 export const language = (code: string | null | undefined) =>
   code ? (LANGUAGES[code] ?? code) : "Not yet known";

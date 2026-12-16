@@ -1,6 +1,7 @@
 """Redaction of caller input, before the LLM, the transcript or any log sees it.
 
 - An OTP, PIN, CVV or password said aloud: the digits become [redacted].
+- Digits in any Indian script are read as 0-9 first, so these rules hold in every language.
 - Any run of 9 or more digits, even spoken in groups ("4321 0987 6543 2109"): kept as
   "number ending 2109", so the agent can still tell which product is meant.
 """
@@ -8,11 +9,14 @@
 import re
 from dataclasses import dataclass, field
 
-DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+from aus_agent.safety.numbers import ascii_digits
 
 SECRET_WORDS = (
     r"otp|o\.t\.p|one[- ]time (?:code|password)|pin|m-?pin|upi pin|cvv|cvc|password|passcode"
     r"|ओटीपी|पिन|पासवर्ड|सीवीवी"
+    # 'OTP' written in the preview languages' scripts (Gurmukhi, Gujarati, Bengali, Tamil,
+    # Telugu, Kannada). Marathi uses the Devanagari forms above.
+    r"|ਓਟੀਪੀ|ઓટીપી|ওটিপি|ஓடிபி|ఓటీపీ|ఓటిపి|ಒಟಿಪಿ|ಓಟಿಪಿ"
 )
 # A secret word followed (within a few words) by a digit sequence of 3 to 8 digits.
 # Lookarounds instead of \b: word boundaries are unreliable next to Devanagari vowel signs.
@@ -38,7 +42,7 @@ class Redaction:
 
 
 def redact(text: str) -> Redaction:
-    out = text.translate(DEVANAGARI_DIGITS)
+    out = ascii_digits(text)
     result = Redaction(text=out)
 
     def secret(m: re.Match) -> str:

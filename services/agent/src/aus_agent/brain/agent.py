@@ -16,10 +16,11 @@ from typing import Any
 from aus_agent.bank_client import BankClient
 from aus_agent.brain.llm import ChatLLM
 from aus_agent.brain.prompt import call_note, kb_numbers, system_prompt
-from aus_agent.language import LanguageTracker, ReplyLanguage
-from aus_agent.safety.grounding import Grounding, normalise
+from aus_agent.language import LanguageTracker, ReplyLanguage, from_preference, is_preview
+from aus_agent.safety.grounding import FALLBACK_EN, Grounding, normalise
 from aus_agent.safety.redaction import redact
 from aus_agent.tools import specs_for_stage, to_json_schema
+from aus_agent.translate import Translator
 from aus_agent.turn_state import TurnState
 from aus_shared.envelope import ResultStatus, ToolResult
 from aus_shared.events import CallChannel, Disposition
@@ -27,9 +28,13 @@ from aus_shared.tools import ToolName, ToolStage
 
 MAX_TOOL_ROUNDS = 6
 
+# The Hinglish greeting opens every call. Its middle line invites the preview languages
+# (decision 85). A caller whose record names a preview language hears the English one,
+# machine-translated.
 GREETING = {
     ReplyLanguage.HINGLISH: "नमस्ते! मैं AU Saathi हूँ, AU Small Finance Bank की AI assistant, "
-    "demo line पर। बताइए, कैसे मदद करूँ?",
+    "demo line पर। आप Tamil, Marathi जैसी दूसरी भाषा में भी बात कर सकते हैं। बताइए, कैसे "
+    "मदद करूँ?",
     ReplyLanguage.ENGLISH: "Hello! I'm AU Saathi, AU Small Finance Bank's AI assistant, on a "
     "demo line. How can I help?",
 }
@@ -37,12 +42,19 @@ REPAIR_NOTE = (
     "Your draft reply was not spoken because a safety check failed ({}). Answer again. State "
     "only figures that appear in a tool result or the approved content; for a rate or fee call "
     "get_rate, otherwise say you will check or offer a colleague. Never say an action is done "
-    "unless confirm_card_action returned ok. Use only Hindi (Devanagari) or English."
+    "unless confirm_card_action returned ok. Reply in the language of the latest language note, "
+    "in its script."
 )
 VERIFIED_NOTE = (
     "The caller is now verified. Personal-information and card-action tools are available. "
     "Continue with what the caller asked for."
 )
+
+
+def is_readback(tool: ToolName, result: ToolResult) -> bool:
+    """A read-back is never translated: in a preview language the caller hears the bank's own
+    words for the action they are agreeing to (decision 85)."""
+    return tool is ToolName.PREPARE_CARD_ACTION and result.status is ResultStatus.OK
 
 
 def tools_for(stage: ToolStage) -> list[dict[str, Any]]:
@@ -85,8 +97,9 @@ class TextAgent:
         call_id: str,
         caller_number: str | None,
         channel: CallChannel = CallChannel.EVAL_TEXT,
+        translator: Translator | None = None,
     ) -> None:
-        self.bank, self.llm = bank, llm
+        self.bank, self.llm, self.translator = bank, llm, translator
         self.call_id, self.caller_number, self.channel = call_id, caller_number, channel
         self.state = TurnState(call_id=call_id)
         self.lang = LanguageTracker()
@@ -101,6 +114,10 @@ class TextAgent:
         session = await self.bank.start_session(self.call_id, self.caller_number, self.channel)
         self.interaction_id = session.interaction_id
         greeting = GREETING[ReplyLanguage.HINGLISH]
+        if (preferred := from_preference(session.preferred_language)) is not None:
+            self.lang = LanguageTracker(preferred)
+            self._use_language()
+            greeting = await self.localise(GREETING[ReplyLanguage.ENGLISH])
         self.guard.add_server_sentence(greeting)
         self.messages = [
             {"role": "system", "content": system_prompt()},
@@ -141,6 +158,7 @@ class TextAgent:
         self.state.last_keypad_digit = None
         first_turn = self.state.detected_language is None
         if self.lang.observe(red.text) or first_turn:
+            self._use_language()
             self.messages.append({"role": "system", "content": self.lang.note})
             await self.bank.event(self.call_id, "language.set", {"language": self.lang.current})
         self.state.detected_language = self.lang.current.value
@@ -167,7 +185,7 @@ class TextAgent:
             return turn.reply
 
         resp = await self.bank.keypad(self.call_id, digits)
-        spoken = resp.say or ""
+        spoken = await self.localise(resp.say or "")
         if spoken:
             self.guard.add_server_sentence(spoken)
             self.messages.append({"role": "assistant", "content": spoken})
@@ -192,8 +210,9 @@ class TextAgent:
     async def _respond(self, turn: Turn) -> str:
         self._pending_says = []
         hindi = self.lang.current is not ReplyLanguage.ENGLISH
+        fallback = await self.localise(FALLBACK_EN) if is_preview(self.lang.current) else None
         outcome = self.guard.check(
-            self._enforce_server_sentences(await self._llm_loop(turn)), hindi=hindi
+            self._enforce_server_sentences(await self._llm_loop(turn)), hindi, fallback
         )
         if outcome.blocked:
             turn.blocked = outcome.blocked
@@ -206,7 +225,7 @@ class TextAgent:
                 {"role": "system", "content": REPAIR_NOTE.format(", ".join(reasons))}
             )
             retry = self.guard.check(
-                self._enforce_server_sentences(await self._llm_loop(turn)), hindi=hindi
+                self._enforce_server_sentences(await self._llm_loop(turn)), hindi, fallback
             )
             if not retry.blocked:
                 outcome = retry
@@ -260,6 +279,8 @@ class TextAgent:
             args = {**args, "pending_id": self.state.pending_id}
 
         result = await self.bank.call_tool(self.call_id, tool, args, self.state.evidence())
+        if result.say and not is_readback(tool, result):  # read-backs stay as the bank wrote
+            result = result.model_copy(update={"say": await self.localise(result.say)})
         turn.tools.append(
             ToolEvent(
                 name,
@@ -302,6 +323,17 @@ class TextAgent:
         if tool is ToolName.END_CALL and result.status is ResultStatus.OK:
             self.state.ended = True
         return for_llm(result)
+
+    # --- preview languages ---------------------------------------------------------
+    async def localise(self, text: str) -> str:
+        """A server sentence in the caller's preview language (English if that fails)."""
+        if not text or self.translator is None or not is_preview(self.lang.current):
+            return text
+        return await self.translator.to(text, self.lang.current)
+
+    def _use_language(self) -> None:
+        preview = self.lang.preview
+        self.guard.use_language(preview.chars if preview else "", preview is not None)
 
     def _raise_level(self, level: int) -> None:
         self.state.auth_level = level

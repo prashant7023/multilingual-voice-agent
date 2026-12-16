@@ -20,6 +20,7 @@ import uuid
 from aus_agent.brain.agent import TextAgent
 from aus_agent.brain.llm import ChatLLM
 from aus_agent.config import LLMProvider, get_settings
+from aus_agent.translate import translator_for
 from aus_bank.sms_inbox import inbox
 from aus_evals.local import customers, local_bank
 from aus_shared.events import CallChannel
@@ -41,7 +42,14 @@ async def run(args: argparse.Namespace) -> None:
     print(f"{DIM}LLM: {llm.label}{RESET}\n")
     show_tools = True
     async with local_bank() as bank:
-        agent = TextAgent(bank, llm, f"chat-{uuid.uuid4().hex[:10]}", number, CallChannel.EVAL_TEXT)
+        agent = TextAgent(
+            bank,
+            llm,
+            f"chat-{uuid.uuid4().hex[:10]}",
+            number,
+            CallChannel.EVAL_TEXT,
+            translator_for(get_settings()),
+        )
         print(f"{BOLD}Agent:{RESET} {await agent.start()}\n")
         while not agent.state.ended:
             try:

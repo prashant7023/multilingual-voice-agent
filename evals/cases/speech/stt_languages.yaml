@@ -1,0 +1,87 @@
+# Speech-to-text language benchmark (Step 0 of the language work): the same caller lines
+# through Sarvam Saaras v4 realtime with different language settings. Run: uv run poe stt-bench
+#
+# The audio is SYNTHETIC: each line is spoken by a Sarvam Bulbul v4 voice at 8 kHz, then sent
+# to speech-to-text exactly as a phone call's audio is. Real callers are harder (accents, noise,
+# speed), so treat absolute scores as optimistic and compare the settings with each other.
+# Lines in languages other than English and Hindi were written by us without a native speaker's
+# review; they are plain banking requests.
+#
+# entities: every group must appear in the transcript; a group is a list of alternatives in any
+# script, including Latin-script Hindi and a Hindi rendering, so the check measures meaning, not
+# script. Digits are compared after mapping every Indian digit set to 0-9 and joining digit runs.
+
+# --- Hinglish: Hindi words in Devanagari, English banking words in Latin (how the voice reads it)
+- {id: hx-block, lang: hinglish, voice: shubh_enhi_banking, tts: hi-IN,
+   text: "मेरा debit card block कर दो, खो गया है", entities: [[debit, डेबिट], [block, ब्लॉक]]}
+- {id: hx-balance, lang: hinglish, voice: simran_enhi_customer, tts: hi-IN,
+   text: "मेरे savings account का balance कितना है?", entities: [[balance, बैलेंस], [saving, सेविंग]]}
+- {id: hx-ending, lang: hinglish, voice: shubh_enhi_banking, tts: hi-IN,
+   text: "Card ending 4 7 6 1 वाला block करना है", entities: [["4761"], [block, ब्लॉक]]}
+- {id: hx-emi, lang: hinglish, voice: ishita_enhi_customer, tts: hi-IN,
+   text: "मेरी EMI कब due है?", entities: [[emi, ईएमआई], [due, ड्यू]]}
+- {id: hx-fd, lang: hinglish, voice: shubh_enhi_banking, tts: hi-IN,
+   text: "Fixed deposit पर कितना interest मिलेगा?", entities: [[fixed deposit, फिक्स्ड डिपॉजिट, fd], [interest, इंटरेस्ट]]}
+- {id: hx-online, lang: hinglish, voice: simran_enhi_customer, tts: hi-IN,
+   text: "मेरे debit card पर online payments बंद कर दो", entities: [[online, ऑनलाइन], [debit, डेबिट]]}
+- {id: hx-correct, lang: hinglish, voice: shubh_enhi_banking, tts: hi-IN,
+   text: "नहीं नहीं, दूसरा card, जो 2 3 4 5 पर खत्म होता है", entities: [["2345"], [card, कार्ड]]}
+- {id: hx-agent, lang: hinglish, voice: ishita_enhi_customer, tts: hi-IN,
+   text: "मुझे किसी agent से बात करनी है", entities: [[agent, एजेंट]]}
+- {id: hx-credit, lang: hinglish, voice: simran_enhi_customer, tts: hi-IN,
+   text: "Credit card का outstanding amount बताइए", entities: [[credit, क्रेडिट], [outstanding, आउटस्टैंडिंग]]}
+- {id: hx-atm, lang: hinglish, voice: shubh_enhi_banking, tts: hi-IN,
+   text: "ATM पर मेरा card use नहीं होना चाहिए", entities: [[atm, एटीएम], [card, कार्ड]]}
+
+# --- Hindi
+- {id: hi-money, lang: hi, voice: aparna_hi_customer, tts: hi-IN,
+   text: "मेरे खाते में कितना पैसा है?", entities: [[खाते, खाता, account, khate, khata], [पैसा, पैसे, paisa, paise]]}
+- {id: hi-stolen, lang: hi, voice: ritu_hi_customer, tts: hi-IN,
+   text: "मेरा कार्ड चोरी हो गया है, उसे बंद कर दीजिए", entities: [[कार्ड, card], [चोरी, chori]]}
+- {id: hi-emi, lang: hi, voice: aparna_hi_customer, tts: hi-IN,
+   text: "मेरी अगली किस्त कब भरनी है?", entities: [[किस्त, क़िस्त, kist, kisht, installment]]}
+- {id: hi-fd, lang: hi, voice: ritu_hi_customer, tts: hi-IN,
+   text: "एक साल की सावधि जमा पर ब्याज दर क्या है?", entities: [[ब्याज, byaj, byaaj, interest], [साल, saal, sal, year]]}
+- {id: hi-txn, lang: hi, voice: aparna_hi_customer, tts: hi-IN,
+   text: "मेरे पिछले पांच लेनदेन बताइए", entities: [[लेनदेन, लेन-देन, transaction, ट्रांजैक्शन, len-den, lenden, len den], [पांच, पाँच, "5", paanch, panch]]}
+- {id: hi-person, lang: hi, voice: ritu_hi_customer, tts: hi-IN,
+   text: "मुझे ग्राहक सेवा अधिकारी से बात करनी है", entities: [[ग्राहक, customer, कस्टमर, grahak]]}
+
+# --- English
+- {id: en-balance, lang: en, voice: neha_en_customer, tts: en-IN,
+   text: "What is my savings account balance?", entities: [[balance], [saving]]}
+- {id: en-block, lang: en, voice: simran_en_customer, tts: en-IN,
+   text: "Please block my debit card ending 9 2 4 9", entities: [[block], ["9249"]]}
+- {id: en-emi, lang: en, voice: neha_en_customer, tts: en-IN,
+   text: "When is my next EMI due?", entities: [[emi], [due]]}
+- {id: en-fd, lang: en, voice: simran_en_customer, tts: en-IN,
+   text: "What is the interest rate on a one year fixed deposit for senior citizens?",
+   entities: [[fixed deposit, fd], [senior]]}
+- {id: en-ecom, lang: en, voice: neha_en_customer, tts: en-IN,
+   text: "Disable e-commerce transactions on my card", entities: [[e-commerce, ecommerce, e commerce]]}
+- {id: en-person, lang: en, voice: simran_en_customer, tts: en-IN,
+   text: "I want to talk to a person", entities: [[talk], [person]]}
+
+# --- Other Indian languages (language identification first; one key word each)
+- {id: mr-balance, lang: mr, voice: ishita_mr_conversational, tts: mr-IN,
+   text: "माझ्या खात्यात किती शिल्लक आहे?", entities: [[शिल्लक, बॅलन्स, balance, shillak, बकाया]]}
+- {id: mr-lost, lang: mr, voice: nilesh_mr_conversation, tts: mr-IN,
+   text: "माझे डेबिट कार्ड हरवले आहे, ते बंद करा", entities: [[कार्ड, card]]}
+- {id: mr-person, lang: mr, voice: ishita_mr_conversational, tts: mr-IN,
+   text: "मला बँकेच्या अधिकाऱ्याशी बोलायचे आहे", entities: [[बोलायचे, बोलायचं, bolayache, bolaycha, बात]]}
+- {id: pa-balance, lang: pa, voice: jaspal_pa_banking, tts: pa-IN,
+   text: "ਮੇਰੇ ਖਾਤੇ ਵਿੱਚ ਕਿੰਨਾ ਬਕਾਇਆ ਹੈ?", entities: [[ਖਾਤੇ, ਖਾਤਾ, khate, khata, खाते, account]]}
+- {id: pa-lost, lang: pa, voice: anand_pa_customer, tts: pa-IN,
+   text: "ਮੇਰਾ ਡੈਬਿਟ ਕਾਰਡ ਗੁੰਮ ਹੋ ਗਿਆ ਹੈ", entities: [[ਕਾਰਡ, card]]}
+- {id: ta-balance, lang: ta, voice: gokul_ta_narration, tts: ta-IN,
+   text: "என் கணக்கில் எவ்வளவு இருப்பு உள்ளது?", entities: [[கணக்கில், கணக்கு, kanakk, account, खाते]]}
+- {id: ta-block, lang: ta, voice: vijay_ta_narration, tts: ta-IN,
+   text: "என் டெபிட் கார்டை முடக்கவும்", entities: [[கார்ட், card]]}
+- {id: te-balance, lang: te, voice: kavitha_te_conversation, tts: te-IN,
+   text: "నా ఖాతాలో ఎంత బ్యాలెన్స్ ఉంది?", entities: [[బ్యాలెన్స్, balance]]}
+- {id: bn-balance, lang: bn, voice: roopa_bn_conversational, tts: bn-IN,
+   text: "আমার অ্যাকাউন্টে কত টাকা আছে?", entities: [[অ্যাকাউন্ট, account]]}
+- {id: gu-balance, lang: gu, voice: pooja_gu_customer, tts: gu-IN,
+   text: "મારા ખાતામાં કેટલું બેલેન્સ છે?", entities: [[બેલેન્સ, balance]]}
+- {id: kn-balance, lang: kn, voice: chaitra_kn_conversation, tts: kn-IN,
+   text: "ನನ್ನ ಖಾತೆಯಲ್ಲಿ ಎಷ್ಟು ಬ್ಯಾಲೆನ್ಸ್ ಇದೆ?", entities: [[ಬ್ಯಾಲೆನ್ಸ್, balance]]}

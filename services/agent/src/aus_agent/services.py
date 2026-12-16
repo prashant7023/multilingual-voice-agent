@@ -16,6 +16,7 @@ from pipecat.transcriptions.language import Language
 from aus_agent.brain.llm import GEMINI_OPENAI_BASE
 from aus_agent.brain.prompt import system_prompt
 from aus_agent.config import AgentSettings, LLMProvider
+from aus_agent.language import ReplyLanguage, speech_code
 
 PHONE_SAMPLE_RATE = 8000
 
@@ -45,7 +46,30 @@ def _key(value, name: str) -> str:
     return secret
 
 
-def make_stt(s: AgentSettings, sample_rate: int = PHONE_SAMPLE_RATE) -> SarvamRealtimeSTTService:
+def voice_for(s: AgentSettings, lang: ReplyLanguage) -> str:
+    """The same voice in every language, so the caller never hears a different person. Measured
+    15 Dec: Simran speaking each preview language transcribes back as accurately as that
+    language's own Sarvam voice."""
+    return s.sarvam_voice or "simran_enhi_banking_expressive"
+
+
+def stt_switch(lang: ReplyLanguage) -> SarvamRealtimeSTTService.Settings:
+    """Settings delta that moves speech-to-text to a language mid-call (a Sarvam
+    `config.update`, applied from the next utterance; no reconnect)."""
+    return SarvamRealtimeSTTService.Settings(language=Language(speech_code(lang)))
+
+
+def tts_switch(s: AgentSettings, lang: ReplyLanguage) -> SarvamTTSService.Settings:
+    """Settings delta for the language text-to-speech speaks (resent as config; the model is
+    unchanged, so no reconnect). The voice is resent unchanged."""
+    return SarvamTTSService.Settings(language=Language(speech_code(lang)), voice=voice_for(s, lang))
+
+
+def make_stt(
+    s: AgentSettings,
+    sample_rate: int = PHONE_SAMPLE_RATE,
+    lang: ReplyLanguage = ReplyLanguage.HINGLISH,
+) -> SarvamRealtimeSTTService:
     return SarvamRealtimeSTTService(
         api_key=_key(s.sarvam_api_key, "SARVAM_API_KEY"),
         endpointing="vad",
@@ -53,7 +77,7 @@ def make_stt(s: AgentSettings, sample_rate: int = PHONE_SAMPLE_RATE) -> SarvamRe
         keyterms=KEYTERMS,
         settings=SarvamRealtimeSTTService.Settings(
             model=s.sarvam_stt_model,
-            language=Language.HI_IN,
+            language=Language(speech_code(lang)),
             mode="codemix",
             stream_type="fast",
             silence_duration_ms=s.stt_silence_ms,  # Sarvam default 1000 is far too slow
@@ -63,14 +87,18 @@ def make_stt(s: AgentSettings, sample_rate: int = PHONE_SAMPLE_RATE) -> SarvamRe
     )
 
 
-def make_tts(s: AgentSettings, sample_rate: int = PHONE_SAMPLE_RATE) -> SarvamTTSService:
+def make_tts(
+    s: AgentSettings,
+    sample_rate: int = PHONE_SAMPLE_RATE,
+    lang: ReplyLanguage = ReplyLanguage.HINGLISH,
+) -> SarvamTTSService:
     return SarvamTTSService(
         api_key=_key(s.sarvam_api_key, "SARVAM_API_KEY"),
         sample_rate=sample_rate,  # default is 24000 and ignores the pipeline rate
         settings=SarvamTTSService.Settings(
             model=s.sarvam_tts_model,
-            voice=s.sarvam_voice or "simran_enhi_banking_expressive",
-            language=Language.HI_IN,
+            voice=voice_for(s, lang),
+            language=Language(speech_code(lang)),
             enable_preprocessing=True,
             pace=s.sarvam_pace,
             min_buffer_size=30,
