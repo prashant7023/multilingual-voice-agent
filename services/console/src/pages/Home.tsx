@@ -28,6 +28,18 @@ const STEPS = [
   },
 ];
 
+// Decision 85: three main languages, seven in preview.
+const MAIN_LANGUAGES = ["English", "हिंदी Hindi", "Hinglish"];
+const PREVIEW_LANGUAGES = [
+  "मराठी Marathi",
+  "ਪੰਜਾਬੀ Punjabi",
+  "தமிழ் Tamil",
+  "తెలుగు Telugu",
+  "বাংলা Bengali",
+  "ગુજરાતી Gujarati",
+  "ಕನ್ನಡ Kannada",
+];
+
 const CANNOT = [
   "See a session token, customer ID or full account number",
   "Decide that the caller said yes",
@@ -48,13 +60,13 @@ export function Home() {
           <div className="hero-copy">
             <h1 className="display">Banking by voice, in the language you speak.</h1>
             <p className="hero-lede">
-              AU Saathi answers a bank's phone line in Hindi, English or a mix of both. It checks balances, blocks cards
-              and hands over to a person. What it may say and do is decided by the bank's own code, not by the AI.
+              AU Saathi answers a bank's phone line in Hindi, English or a mix of both, and in seven more Indian
+              languages on request. It checks balances, blocks cards and hands over to a person. What it may say and do is decided by the bank's own code, not by the AI.
             </p>
             <dl className="facts-row">
               <div>
-                <dt>Hindi, English, Hinglish</dt>
-                <dd>Follows the caller's language, turn by turn</dd>
+                <dt>10 Indian languages</dt>
+                <dd>No menu: it follows the caller, or switches when asked</dd>
               </div>
               <div>
                 <dt>Keypad verification</dt>
@@ -96,6 +108,41 @@ export function Home() {
               </li>
             ))}
           </ol>
+        </section>
+
+        <section className="band band-langs" aria-labelledby="langs">
+          <div className="band-head">
+            <h2 id="langs" className="display-2">
+              Speak the way you speak
+            </h2>
+            <p className="muted">
+              A phone line has no language menu. The agent starts in Hinglish and follows the caller turn by turn. For
+              another language, just ask: “Tamil mein baat karo”. The same voice answers in every language.
+            </p>
+          </div>
+          <div className="langs">
+            <div>
+              <h3>Main</h3>
+              <p className="muted">Measured in our benchmark. Follows the caller sentence by sentence.</p>
+              <ul className="lang-list">
+                {MAIN_LANGUAGES.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3>Preview</h3>
+              <p className="muted">
+                On request, or when the bank's record names it. The bank's sentences are machine-translated; read-backs
+                stay in English, and a yes is given on the keypad.
+              </p>
+              <ul className="lang-list">
+                {PREVIEW_LANGUAGES.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </section>
 
         <section className="band dark" aria-labelledby="cannot">
