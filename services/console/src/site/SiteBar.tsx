@@ -1,13 +1,11 @@
 import { ArrowUpRight } from "lucide-react";
-import { VoiceOrb } from "../components/VoiceOrb";
 
 /** Header for the public pages (home and the call page). The console has its own rail. */
 export function SiteBar({ here }: { here: "home" | "try" }) {
   return (
     <header className="site-bar">
       <a className="wordmark" href="#/" aria-label="AU Saathi, home">
-        <VoiceOrb size={24} />
-        AU Saathi
+        <img className="logo" src={`${import.meta.env.BASE_URL}logo-wordmark.png`} alt="AU Sathi" width={107} height={36} />
       </a>
       <nav className="site-nav" aria-label="Site">
         <span className="simulated hide-narrow">Synthetic data</span>

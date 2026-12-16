@@ -3,8 +3,8 @@ import { getOrbRenderer, splitmix32, type OrbRenderer } from "../call/orbRendere
 
 export type OrbState = "idle" | "connecting" | "listening" | "talking" | "muted";
 
-/** Teal, the site's one accent: [darker, lighter]. */
-const COLORS: [string, string] = ["#0E8C9C", "#9BE7EE"];
+// AU purple, light to dark.
+const COLORS: [string, string] = ["#532B7E", "#D8C6F2"];
 const SEED = 0x5a7417; // one fixed resting shape, the same on every page
 
 // How fast the orb's time runs in each state (0 = still). Listening speeds up with the
