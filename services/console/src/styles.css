@@ -8,7 +8,8 @@
   --font-sans: "IBM Plex Sans", "IBM Plex Sans Devanagari", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* Monochrome, one accent. Verdict colours carry meaning only (allowed, refused, check). */
+  /* AU purple from the logo, orange as a small second accent. Verdict colours carry meaning
+     only (allowed, refused, check). */
   --paper: #ffffff;
   --canvas: #f5f5f4;
   --ink: #0d0d0e;
@@ -17,9 +18,13 @@
   --line: rgba(13, 13, 14, 0.09);
   --line-strong: rgba(13, 13, 14, 0.2);
 
-  --accent: #0f5c63;
-  --accent-ink: #0b474d;
-  --accent-wash: #edf4f4;
+  --brand: #532b7e; /* logo purple */
+  --brand-deep: #412066; /* logo's darker purple: hover, the dark band */
+  --brand-night: #2a1543;
+  --brand-orange: #f99d3d; /* logo orange: small marks only, never text on white */
+  --accent: var(--brand);
+  --accent-ink: var(--brand-deep);
+  --accent-wash: #f3eef8;
 
   --allow: #11692b;
   --allow-wash: #ecf5ee;
@@ -52,7 +57,7 @@
   --t-xl: 26px;
   --t-2xl: 34px;
 
-  --focus: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
+  --focus: 0 0 0 2px var(--paper), 0 0 0 4px var(--brand);
   --lift: 0 1px 2px rgba(13, 13, 14, 0.04), 0 12px 32px -16px rgba(13, 13, 14, 0.22);
 }
 
@@ -143,10 +148,21 @@ p {
   height: 100vh;
 }
 
+.logo {
+  display: block;
+  height: 36px;
+  width: auto;
+}
+.brand .logo {
+  height: 40px;
+}
+.topbar .logo {
+  height: 28px;
+}
 .brand {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
   color: inherit;
   text-decoration: none;
 }
@@ -377,13 +393,13 @@ a.btn {
   transform: none;
 }
 .btn.primary {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--brand);
+  border-color: var(--brand);
   color: #fff;
 }
 .btn.primary:hover {
-  background: #2a2a2e;
-  border-color: #2a2a2e;
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
 }
 .btn.danger {
   color: var(--deny);
@@ -460,7 +476,7 @@ a.btn {
   background: var(--canvas);
 }
 .segmented button[aria-pressed="true"] {
-  background: var(--ink);
+  background: var(--brand);
   color: #fff;
 }
 
@@ -1225,14 +1241,14 @@ th.num {
   border-color: var(--line-strong);
 }
 .pick-row.on {
-  border-color: var(--ink);
-  background: var(--canvas);
+  border-color: var(--brand);
+  background: var(--accent-wash);
 }
 .pick-row input {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--brand);
 }
 .pick-name {
   font-weight: 600;
@@ -1271,7 +1287,7 @@ th.num {
 }
 .band.dark {
   max-width: none;
-  background: var(--ink);
+  background: var(--brand-night);
   color: #e8e8ea;
 }
 .band.dark > * {
@@ -1283,7 +1299,7 @@ th.num {
   color: #fff;
 }
 .band.dark .band-head p {
-  color: #b9b9bf;
+  color: #cdbfe0;
 }
 
 .steps {
@@ -1314,7 +1330,7 @@ th.num {
 }
 .step-no {
   font-size: var(--t-xs);
-  color: var(--ink-3);
+  color: var(--brand);
 }
 
 /* home: languages */
@@ -1374,7 +1390,7 @@ th.num {
 }
 .rules li::before {
   content: "Cannot ";
-  color: #8d8d95;
+  color: var(--brand-orange);
 }
 
 .shot {
@@ -1485,8 +1501,8 @@ th.num {
   transform: scale(0.96);
 }
 .round[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--brand);
+  border-color: var(--brand);
   color: #fff;
 }
 .round.end {
@@ -1533,7 +1549,7 @@ th.num {
   transform: scale(0.96);
 }
 .orb-mic[aria-pressed="true"] {
-  background: var(--ink);
+  background: var(--brand);
   color: #fff;
 }
 .orb-mic:disabled {
@@ -1567,7 +1583,7 @@ th.num {
   box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.05);
 }
 .voice-orb-well.fallback {
-  background: radial-gradient(circle at 35% 30%, #fff, #9be7ee 55%, #0e8c9c);
+  background: radial-gradient(circle at 35% 30%, #fff, #c9b3e6 55%, #532b7e);
 }
 .voice-orb canvas {
   display: block;
@@ -1631,7 +1647,7 @@ th.num {
 }
 .key:active {
   transform: scale(0.95);
-  background: var(--ink);
+  background: var(--brand);
   color: #fff;
 }
 .key:active .key-letters {

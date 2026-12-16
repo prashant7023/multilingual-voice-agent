@@ -10,7 +10,6 @@ import { Interactions } from "./pages/Interactions";
 import { LiveCall } from "./pages/LiveCall";
 import { Home } from "./pages/Home";
 import { TryCall } from "./pages/TryCall";
-import { VoiceOrb } from "./components/VoiceOrb";
 
 type Route = { page: "live" | "desk" | "calls" | "analytics" | "demo"; id: string | null };
 
@@ -95,7 +94,7 @@ function Shell() {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand-name">AU Saathi console</span>
+        <img className="logo" src={`${import.meta.env.BASE_URL}logo-wordmark.png`} alt="AU Sathi console" width={83} height={28} />
         <button className="btn menu" aria-expanded={menu} aria-controls="rail" aria-label={menu ? "Close menu" : "Open menu"} onClick={() => setMenu((m) => !m)}>
           {menu ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
         </button>
@@ -103,11 +102,8 @@ function Shell() {
 
       <nav id="rail" className={menu ? "rail open" : "rail"} aria-label="Console">
         <a className="brand" href="#/live">
-          <VoiceOrb size={32} />
-          <span className="brand-text">
-            <span className="brand-name">AU Saathi</span>
-            <span className="brand-sub">Bank team console</span>
-          </span>
+          <img className="logo" src={`${import.meta.env.BASE_URL}logo-wordmark.png`} alt="AU Sathi" width={119} height={40} />
+          <span className="brand-sub">Bank team console</span>
         </a>
         <div className="nav">
           {NAV.map(({ page, label, icon: Icon }) => (
@@ -168,8 +164,7 @@ function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <a className="wordmark" href="#/">
-        <VoiceOrb size={24} />
-        AU Saathi
+        <img className="logo" src={`${import.meta.env.BASE_URL}logo-wordmark.png`} alt="AU Sathi" width={107} height={36} />
       </a>
       <form className="login-form" onSubmit={submit}>
         <h1>Bank team console</h1>
