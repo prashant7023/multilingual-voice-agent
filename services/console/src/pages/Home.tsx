@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, PhoneCall } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, tryApi, type DemoCustomer } from "../api";
+import { VoiceWave } from "../components/VoiceWave";
 import { SiteBar } from "../site/SiteBar";
 
 type Role = "customer" | "team";
@@ -63,6 +64,7 @@ export function Home() {
               AU Saathi answers a bank's phone line in Hindi, English or a mix of both, and in seven more Indian
               languages on request. It checks balances, blocks cards and hands over to a person. What it may say and do is decided by the bank's own code, not by the AI.
             </p>
+            <HeroWave />
             <dl className="facts-row">
               <div>
                 <dt>10 Indian languages</dt>
@@ -190,6 +192,26 @@ export function Home() {
           <ArrowUpRight size={14} aria-hidden />
         </a>
       </footer>
+    </div>
+  );
+}
+
+/** The voice waveform under the intro, as wide as the text column (it re-measures on resize). */
+function HeroWave() {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.min(460, Math.floor(el.clientWidth)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div className="hero-wave" ref={box}>
+      {width > 0 && <VoiceWave width={width} height={Math.round(Math.min(120, width * 0.24))} />}
     </div>
   );
 }
