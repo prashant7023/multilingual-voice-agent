@@ -1175,6 +1175,41 @@ th.num {
   font-size: var(--t-sm);
 }
 
+/* home: the voice waveform under the intro (components/VoiceWave.tsx): purple and lavender
+   bars, the logo's orange at the centre */
+.hero-copy {
+  min-width: 0; /* the wave measures this column; it must not widen it */
+}
+.hero-wave {
+  width: 100%;
+  overflow: hidden;
+  margin: var(--s5) 0 var(--s2);
+  min-height: 1px;
+}
+.voice-wave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bar-gap);
+  max-width: 100%;
+}
+.voice-wave i {
+  display: block;
+  flex: 0 0 var(--bar-w);
+  width: var(--bar-w);
+  border-radius: 999px;
+  background: var(--brand-deep);
+}
+.voice-wave i.soft {
+  background: #a596bd;
+}
+.voice-wave i.hot {
+  background: var(--brand-orange);
+}
+.voice-wave.muted i {
+  background: #cfcbd6;
+}
+
 /* home: the role switch */
 .entry {
   background: var(--paper);
