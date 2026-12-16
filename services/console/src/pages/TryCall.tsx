@@ -30,11 +30,13 @@ const TRY_CUSTOMER = [
   "Switch off online payments on my debit card",
   "Senior citizen FD rate for one year kya hai?",
   "मुझे किसी से बात करनी है",
+  "Tamil mein baat karo (then ask in Tamil)",
 ];
 const TRY_STRANGER = [
   "Savings account kholne ke liye kya documents chahiye?",
   "What is the one-year FD rate?",
   "मेरा balance बताइए (it should refuse: it does not know you)",
+  "Punjabi mein baat karo, FD rate ki hai?",
 ];
 
 const UNDER_THE_HOOD = [

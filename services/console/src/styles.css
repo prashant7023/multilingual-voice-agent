@@ -1317,6 +1317,47 @@ th.num {
   color: var(--ink-3);
 }
 
+/* home: languages */
+.band.band-langs {
+  padding-top: 0;
+}
+.langs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  border-top: 1px solid var(--ink);
+}
+.langs > div {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  padding: var(--s5) var(--s5) 0 0;
+}
+.langs > div + div {
+  padding-left: var(--s5);
+  border-left: 1px solid var(--line);
+}
+.langs h3 {
+  font-size: var(--t-md);
+}
+.langs p {
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+.lang-list {
+  list-style: none;
+  margin: var(--s2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.lang-list li {
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: var(--t-sm);
+}
+
 .rules {
   list-style: none;
   margin: 0;
@@ -1745,6 +1786,17 @@ kbd {
   }
   .steps li:first-child {
     border-top: 0;
+  }
+  .langs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .langs > div,
+  .langs > div + div {
+    padding: var(--s4) 0;
+    border-left: 0;
+  }
+  .langs > div + div {
+    border-top: 1px solid var(--line);
   }
 }
 
