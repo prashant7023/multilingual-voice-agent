@@ -34,7 +34,10 @@ def require_console_access(
     """Console and demo routes. With no password configured they answer only on localhost,
     so an ngrok tunnel never exposes fault injection or customer bindings. The password comes
     in a header, or in the cookie POST /console/login sets (the browser's live feed cannot
-    send headers)."""
+    send headers). CONSOLE_OPEN turns the check off for everyone: the hackathon site, where
+    judges open the console without a password and all data is synthetic."""
+    if settings.console_open:
+        return
     expected = settings.console_password.get_secret_value()
     if expected:
         supplied = x_console_password or request.cookies.get(CONSOLE_COOKIE) or ""
