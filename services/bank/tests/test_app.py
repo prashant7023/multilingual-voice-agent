@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from aus_bank.api.deps import get_audit, get_sessions
 from aus_bank.config import get_settings
@@ -65,3 +66,11 @@ def test_demo_routes_are_local_only_without_password(settings, sessions, audit):
         assert client.delete("/demo/faults").status_code == 200
         r = client.delete("/demo/faults", headers={"X-Forwarded-For": "203.0.113.9"})
         assert r.status_code == 403
+
+
+def test_open_console_needs_no_password(settings, sessions, audit):
+    settings.console_open = True
+    settings.console_password = SecretStr("demo-pass")
+    with _client(settings, sessions, audit) as client:
+        r = client.delete("/demo/faults", headers={"X-Forwarded-For": "203.0.113.9"})
+        assert r.status_code == 200
